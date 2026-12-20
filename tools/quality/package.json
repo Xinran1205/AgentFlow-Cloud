@@ -1,0 +1,21 @@
+{
+  "name": "agentflow-workspace-checks",
+  "private": true,
+  "description": "AgentFlow 仓库文档与规格检查，独立于产品运行时",
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "scripts": {
+    "openspec": "cd ../.. && openspec",
+    "check:spec": "cd ../.. && openspec doctor && openspec validate --all --strict --no-interactive",
+    "check:docs": "cd ../.. && markdownlint-cli2",
+    "check:links": "node check-links.mjs",
+    "check": "npm run check:spec && npm run check:docs && npm run check:links"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.1",
+    "github-slugger": "2.0.0",
+    "markdown-it": "15.0.3",
+    "markdownlint-cli2": "0.24.2"
+  }
+}

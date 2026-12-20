@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentFlow 架构评审"
+  short_description: "沿一次任务运行检查组件职责、故障恢复与技术选型，给出可验证的取舍"
+  default_prompt: "用 $agentflow-architecture 评审本次设计，找出最可能失败的环节和验证方法。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentFlow 规格验收"
+  short_description: "从需求独立推导验收场景，核对代码与实测证据，列出未验证行为和反例"
+  default_prompt: "请用 $agentflow-spec-review 独立核对本次变更与规格，说明缺少的验证证据。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentFlow 技术复盘"
+  short_description: "结合本次代码、测试和故障场景，讲清核心原理、技术取舍与排障方法"
+  default_prompt: "请用 $agentflow-teach 带我复盘刚完成的改动，从一次真实调用讲到失败场景。"

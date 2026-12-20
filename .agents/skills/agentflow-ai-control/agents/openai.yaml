@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentFlow 智能决策评审"
+  short_description: "检查智能调度的证据、操作权限、降级和回滚，设计能够推翻判断的测试"
+  default_prompt: "用 $agentflow-ai-control 检查这条智能调度策略在误判、超时和并发操作时能否安全退回基线。"

@@ -1,0 +1,67 @@
+{
+  "scope": "website",
+  "status": "design-reference",
+  "color": {
+    "background": "#100D0E",
+    "ambient": "#21172F",
+    "body": "#F3F1F7",
+    "supporting": "#D1CCD8",
+    "secondary": "#AAA6B9",
+    "divider": "#FFFFFF20",
+    "primaryAction": "#36EF8D",
+    "onPrimaryAction": "#071A10",
+    "focus": "#4BBCFF",
+    "illustration": {
+      "running": "#4BBCFF",
+      "queued": "#BC8FFF",
+      "completed": "#59EAB0"
+    }
+  },
+  "type": {
+    "sans": [
+      "Geist",
+      "Segoe UI",
+      "Microsoft YaHei UI",
+      "PingFang SC",
+      "sans-serif"
+    ],
+    "mono": [
+      "Geist Mono",
+      "Consolas",
+      "monospace"
+    ],
+    "headline": {
+      "weight": 600,
+      "lineHeight": 1.1,
+      "latinTrackingEm": -0.045,
+      "cjkTrackingEm": 0
+    },
+    "text": {
+      "weight": 400,
+      "lineHeight": 1.65
+    },
+    "metric": {
+      "weight": 500,
+      "tabular": true
+    }
+  },
+  "primaryAction": {
+    "radiusPx": 7,
+    "weight": 600,
+    "paddingInlinePx": 16,
+    "minHeightPx": 40,
+    "minTouchHeightPx": 44
+  },
+  "layout": {
+    "desktopCopyPercent": 44,
+    "desktopIllustrationPercent": 56,
+    "narrowStack": "copy-first"
+  },
+  "motion": {
+    "direction": "scroll-progress",
+    "allowReverse": true,
+    "respectReducedMotion": true,
+    "pauseWhenOffscreen": true,
+    "staticFallback": true
+  }
+}

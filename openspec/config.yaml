@@ -1,0 +1,28 @@
+schema: spec-driven
+
+context: |
+  Language: Simplified Chinese (简体中文)
+  All artifacts must be written in Simplified Chinese (简体中文).
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  产品是自托管的 Agent 分布式执行平台。按需引入推理资源管理，核心服务独立于控制台运行。
+  范围见 docs/product.md。每次变更聚焦一条可验证行为，区分本机验证、模拟与跨机实测。
+  以相关现行规格与目标变更为准。产品、调研和参考架构文档中的候选方案不代表已交付或已确定的范围。
+skillsScope: project
+
+rules:
+  proposal:
+    - 说明谁要解决什么问题、当前做法、可以实际使用的结果、本次范围和排除项。标明尚未验证的假设。
+  specs:
+    - 描述外部可观察的行为与验收条件。涉及状态或副作用时，说明相关失败场景下的预期结果。
+    - 涉及任务时区分逻辑 Run 与执行尝试。涉及资源限制时说明作用范围、失败和降级行为。
+  design:
+    - 对关键决策说明可复用的成熟方案、备选项和取舍。区分框架提供的保证与项目承担的责任。
+    - 涉及资源或状态时说明由谁写入、如何处理并发冲突和恢复。性能假设给出可推翻的对照方法。
+    - 涉及 AI 效果时说明核心机制、可观测信号与简单基线，区分执行成功、任务质量和无法判定的结果。
+  tasks:
+    - 围绕可独立验证的行为拆分任务，包含对应的检查方法或实验。
+    - 性能结论遵循 docs/experiments.md 的统计口径，说明环境和基线，区分真实与模拟结果。
+operations:
+  apply:
+    guidance:
+      - 报告实际执行的验证和剩余风险。完成一段后结合代码与测试讲解关键机制。

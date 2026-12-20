@@ -1,0 +1,35 @@
+# 本地凭据与个人配置
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.kube/
+kubeconfig
+kubeconfig.local
+*.local.yaml
+*.local.yml
+
+# 编辑器与本地依赖
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+node_modules/
+.venv/
+__pycache__/
+target/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+*.log
+
+# 实验原始输出、本地状态与诊断转储
+/.local/
+/artifacts/
+/coverage/
+*.hprof
+*.jfr

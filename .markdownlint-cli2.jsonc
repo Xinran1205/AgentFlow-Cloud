@@ -1,0 +1,18 @@
+{
+  "globs": ["README.md", "AGENTS.md", "HANDOFF.md", "docs/**/*.md", "learning/**/*.md", ".agents/skills/agentflow-*/SKILL.md", ".github/**/*.md", "openspec/**/*.md"],
+  "ignores": ["openspec/changes/archive/**", "**/node_modules/**"],
+  "config": {
+    "MD013": false,
+    "MD024": { "siblings_only": true },
+    "MD060": false
+  },
+  "overrides": [
+    {
+      "filter": ["learning/**/*.md"],
+      "combine": "merge",
+      "config": {
+        "MD033": { "allowed_elements": ["details", "summary"] }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentFlow 实验与压测"
+  short_description: "为调度、容量和故障恢复设计可复现实验，区分模拟数据与实测结论"
+  default_prompt: "用 $agentflow-experiment 设计一次对照实验，写清指标、基线、成本和结论边界。"
