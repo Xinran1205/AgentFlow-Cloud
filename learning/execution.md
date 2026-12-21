@@ -1,13 +1,17 @@
 # 执行与恢复
 
-[返回学习地图](README.md) · 先沿一次 Run 看状态，再讨论框架能恢复到哪一步。以下是设计和原理，未做故障实测。
+[返回学习地图](README.md) · 先沿一次 Run 看状态，再讨论框架能恢复到哪一步。已验证本机显式交接，失联检测和自动恢复仍在设计中。
 
 ## 任务、锁与结果
 
 <details>
 <summary>Worker A 领到任务后，Java 服务要一直锁着这行，等 Python 把报告写完吗？</summary>
 
-不用。领取时用短事务写入尝试号和有效期，然后释放行锁。其他领取事务可以用 SKIP LOCKED 跳过正被锁定的行，顺序可能变化。几分钟后提交报告，服务端再核对当前尝试号和期限，防止交接后的旧结果生效。
+不用。[RunStore.claim](../control/src/main/java/cloud/agentflow/RunStore.java) 在短事务里写入尝试号和凭据，提交后才把输入交给 Python。等报告写好，`complete` 会重新核对尝试凭据、当前尝试号、Worker 和执行状态。租约有效期和批量队列领取尚未接入。
+
+如果 A 提交时，B 正在接手并锁住这一行，A 等到锁释放就能写吗？[本机数据库实验](../docs/experiments/2026-12-20-run-ownership.md)里，B 提交交接后，A 的尝试号不再匹配，更新零行。若 B 回滚且 A 仍有效，A 就能写。把两个写入排好顺序靠数据库，写清轮到自己时还要满足什么条件靠应用。
+
+再换一个条件。B 已经成功，没拿到确认又发一次，更新零行时也要拒绝吗？[HTTP 契约测试](../tools/control-test.mjs)中，原尝试重发完全相同的结果拿到同一张收据。只改来源再报则返回 409。两次都没有改写已经发布的那一行。
 
 [PostgreSQL 行锁](https://www.postgresql.org/docs/17/sql-select.html) · [MySQL 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)
 

@@ -32,6 +32,7 @@ openspec --version
 
 ## 检查与维护
 
+- 修改运行跟踪服务或 Worker 后，按[本机指南](run-tracking.md#一键验收)构建并执行 HTTP 契约测试，覆盖[并发领取和轮询断连](worker-dispatch.md#本机验收记录)。本机测试独立于下方文档和规格检查，尚未接入 CI。
 - 本地和 CI 共用 `npm run check --prefix tools/quality`。单跑可选 `check:spec`、`check:docs`、`check:links`。最后一项检查 Markdown 本地文件、图片、标题锚点与依赖方向，不请求外部站点。工程文档与 OpenSpec 不得引用个人学习目录。
 - [Markdown 范围](../.markdownlint-cli2.jsonc)跳过历史归档、第三方与 CLI 生成的 Skills。维护个人学习区时从根目录入口进入，避免将复习题、硬件清单或个人经历写回工程规范。
 - 发生结构错误先核实工作目录和 CLI 版本，再检查 `openspec doctor`、`openspec status --change <id>` 与 `openspec validate <id> --strict`。更新前先看 `openspec update --dry-run`。自定义工具规则留在 `.agents/skills/agentflow-*/`，入口由 [AGENTS.md](../AGENTS.md) 管理。
