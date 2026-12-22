@@ -1,0 +1,219 @@
+---
+import Icon from './Icon.astro';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const steps = zh ? [
+  ['提交任务', '调用方提交一个生成报告的任务，拿到编号后就可以断开连接。与 Agent 版本匹配的 Worker A 领取任务，开始第一次尝试。', 'A 正在执行', '尝试 1'],
+  ['交接执行权', 'Worker A 中断后，操作者授权 Worker B 接手。编号不变，第二次尝试开始。即使 A 恢复并提交旧结果，平台也会拒绝。', 'B 接手执行', '尝试 2'],
+  ['核对结果', 'B 提交报告和来源。用原编号查询，就能看到平台采纳的报告、执行尝试和发布编号。报告内容仍需单独核实。', '已收到 B 的报告', '尝试 2'],
+] : [
+  ['Submit a run', 'Request a report and save the run ID. You can now disconnect. Worker A has the right agent version and picks up the first attempt.', 'Worker A running', 'Attempt 1'],
+  ['Hand off execution', 'Worker A stops responding. An operator authorizes Worker B to take over the same run. If A returns late, Keplith rejects its submission.', 'Worker B running', 'Attempt 2'],
+  ['Check the result', 'Worker B submits a report and its sources. Look up the original run ID to see the accepted attempt, report, and publication ID. Review the content separately.', 'Report accepted', 'Attempt 2'],
+];
+---
+<section class="wrap story" id="handoff" data-step="2">
+  <h2>{zh ? '执行权交接与结果归属' : 'Execution ownership and handoff'}</h2>
+  <div class="walk">
+    <figure>
+      <figcaption>
+        <span>Run <b>#0842</b></span>
+        {zh ? '模拟示例' : 'Simulated run'}
+      </figcaption>
+      <svg viewBox="0 0 620 390" class="diagram" aria-hidden="true">
+        <defs>
+          <g id="base">
+            <path d="M-61 0 0-31 61 0v11L0 42-61 11Z" fill="#12121c"/>
+            <path d="M-61 0 0 31 61 0V11L0 42-61 11Z" fill="currentColor" fill-opacity=".12"/>
+            <path d="M-61 0 0-31 61 0 0 31Z" fill="currentColor" fill-opacity=".15"/>
+            <path d="M0 31V42" opacity=".6"/>
+          </g>
+          <g id="block">
+            <path d="M-24-14 0-28 24-14V14L0 28-24 14Z" fill="currentColor"/>
+            <path d="M-24-14 0 0 24-14 0-28Z" fill="white" fill-opacity=".35"/>
+            <path d="M-24-14 0 0V28L-24 14Z" fill="black" fill-opacity=".3"/>
+            <path d="M24-14 0 0V28L24 14Z" fill="black" fill-opacity=".09"/>
+          </g>
+          <g id="worker" stroke-linejoin="round">
+            <use href="#base" y="15"/>
+            <use href="#base"/>
+            <use href="#base" y="-15"/>
+            <path d="M18 12l4-2m6-3 4-2m6-3 4-2" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M-25-15 0-28 25-15 0-2Z" fill="currentColor" fill-opacity=".37"/>
+          </g>
+        </defs>
+        <g fill="none" stroke-width="2">
+          <path d="M96 193 310 86 524 193 310 300Z" stroke="#3b394d" stroke-dasharray="5 6"/>
+          <path class="first wire" d="M96 193 310 86" stroke="var(--blue)"/>
+          <path class="second wire" d="M96 193 310 300" stroke="var(--blue)"/>
+          <path class="done wire" d="M310 300 524 193" stroke="var(--mint)"/>
+        </g>
+        <g stroke="currentColor" stroke-width="1.35" stroke-linejoin="round">
+          <g transform="translate(96 193)" color="var(--violet)">
+            <use href="#base"/>
+            <use class="unit" href="#block" y="-33"/>
+          </g>
+          <g transform="translate(310 86)" class="worker a"><use href="#worker"/></g>
+          <g transform="translate(310 300)" class="worker b"><use href="#worker"/></g>
+          <g transform="translate(524 193)" class="result">
+            <use href="#base"/>
+            <g class="done unit">
+              <use href="#block" y="-33"/>
+              <path d="m5-26 5 3 10-17" fill="none" stroke="#14362c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            </g>
+          </g>
+        </g>
+        <g text-anchor="middle" fill="#dad8e6">
+          <text x="96" y="267">{zh ? '任务' : 'Run'}</text>
+          <text x="310" y="172">Worker A</text>
+          <text x="310" y="382">Worker B</text>
+          <text x="524" y="267">{zh ? '报告' : 'Report'}</text>
+        </g>
+      </svg>
+      <div class="transport">
+        <div class="readout">
+          {steps.map((step,i) => <span class={'line line-'+i}><b>{step[3]}</b> {step[2]}</span>)}
+        </div>
+        <div class="controls">
+          <button type="button" aria-label={zh ? '上一步' : 'Previous step'}><Icon name="arrow" size={18}/></button>
+          <button type="button" aria-label={zh ? '下一步' : 'Next step'}><Icon name="arrow" size={18}/></button>
+        </div>
+      </div>
+    </figure>
+    <ol>
+      {steps.map(([title,body],i) => (
+        <li id={'step-'+(i+1)}>
+          <div>
+            <h3><span>0{i+1}</span>{title}</h3>
+            <p>{body}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<script>
+  const story = document.querySelector<HTMLElement>('.story')!;
+  const steps = Array.from(story.querySelectorAll('li'));
+  const buttons = story.querySelectorAll('button');
+  const picture = story.querySelector('figure')!;
+  const motion = matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 650px)');
+  // Derive the active step from the current viewport, never from scroll direction or a timer.
+  function marker() {
+    const header = parseFloat(getComputedStyle(story).getPropertyValue('--header'));
+    const stacked = picture.offsetWidth > story.offsetWidth * .8;
+    return (innerHeight + header + (stacked ? picture.offsetHeight + 8 : 0)) / 2;
+  }
+  function update() {
+    const line = marker();
+    const index = motion.matches ? Math.max(0, steps.findLastIndex(step => step.getBoundingClientRect().top <= line)) : 2;
+    if (story.dataset.step === String(index) && story.dataset.ready !== undefined) return;
+    story.dataset.step = String(index);
+    buttons[0].disabled = index === 0;
+    buttons[1].disabled = index === 2;
+  }
+  buttons.forEach((button,i) => button.addEventListener('click', () => {
+    const target = steps[Number(story.dataset.step) + (i ? 1 : -1)];
+    const rect = target.getBoundingClientRect();
+    window.scrollBy({ top: rect.top + rect.height / 2 - marker() });
+  }));
+  update();
+  story.dataset.ready = '';
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  addEventListener('pageshow', update);
+  motion.addEventListener('change', update);
+  new ResizeObserver(update).observe(story);
+  update();
+</script>
+
+<style>
+  .story { padding-block: 3rem var(--space); border-top: 1px solid var(--line); --accent: var(--mint); }
+  .story[data-step="0"] { --accent: var(--violet); }
+  .story[data-step="1"] { --accent: var(--blue); }
+  h2 { max-width: 18em; }
+  .walk {
+    display: grid;
+    grid-template-columns: 40% 52%;
+    justify-content: space-between;
+    align-items: start;
+    margin-top: 3rem;
+  }
+  ol { grid-area: 1 / 1; padding: 0; list-style: none; }
+  li { display: grid; align-items: center; padding-block: 1.5rem; border-bottom: 1px solid var(--line); }
+  li:first-child { border-top: 1px solid var(--line); }
+  li h3 { color: var(--text); display: flex; align-items: center; gap: 1rem; margin-bottom: .9rem; font-size: clamp(1.3rem, 1.8vw, 1.75rem); }
+  li span { color: var(--muted); font: 500 .9rem var(--mono); }
+  li p { max-width: 45ch; font-size: 1.045rem; }
+  figure {
+    grid-area: 1 / 2;
+    background: linear-gradient(125deg, #17141c, #111017);
+    border: 1px solid #ffffff21;
+    border-radius: 16px;
+    padding: clamp(1rem, 2vw, 2rem);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  figure::before, figure::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+    pointer-events: none;
+    z-index: -1;
+  }
+  figure::before {
+    background: radial-gradient(#c7c4ff42 .8px, transparent 1px) center / 16px 16px;
+    mask-image: linear-gradient(transparent, black 32%, black 64%, transparent);
+  }
+  figure::after { background: radial-gradient(ellipse, var(--accent), transparent 68%); opacity: .08; }
+  .diagram { display: block; width: 100%; font: 500 17px var(--mono); margin-block: .8rem 1.5rem; }
+  .worker, .result { color: #686579; transition: color .45s, transform .5s; }
+  .unit { filter: drop-shadow(0 0 15px currentColor); }
+  .first, .second, .done { opacity: 0; transition: opacity .42s; }
+  .wire { stroke-dasharray: 240; stroke-dashoffset: 240; transition: stroke-dashoffset .55s, opacity .35s; }
+  [data-step="0"] .a, .story:not([data-step="0"]) .b { color: var(--blue); }
+  [data-step="2"] .result { color: var(--mint); }
+  [data-step="0"] .first, .story:not([data-step="0"]) .second, [data-step="2"] .done { opacity: 1; stroke-dashoffset: 0; }
+  figcaption, .transport { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .87rem; }
+  figcaption span, .readout b { font: 500 .87rem var(--mono); color: var(--text); }
+  figcaption b { font-weight: inherit; }
+  .transport { border-top: 1px solid var(--line); padding-top: 1rem; }
+  .line, .controls { display: none; }
+  .line b { padding-right: .78rem; margin-right: .78rem; border-right: 1px solid var(--line); }
+  [data-step="0"] .line-0, [data-step="1"] .line-1, [data-step="2"] .line-2 { display: block; color: var(--accent); }
+  button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); color: var(--text); }
+  button:first-child :global(svg) { transform: rotate(180deg); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:enabled:hover { background: #ffffff0c; }
+  @container viewport (max-width: 50rem) {
+    .walk { grid-template-columns: 100%; gap: 1rem; margin-top: 2rem; }
+    figure, ol { grid-area: auto; }
+    .diagram { font-size: 21px; margin-block: .6rem 1rem; }
+    figcaption, figcaption span, .readout b, .line { font-size: .77rem; }
+    .transport { padding-top: .7rem; }
+    .line b { margin-right: .5rem; padding-right: .5rem; }
+    li p { max-width: 57ch; font-size: 1rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) and (min-height: 650px) {
+    [data-ready] li { min-height: clamp(240px, 36svh, 400px); }
+    [data-ready] figure { position: sticky; top: max(calc(var(--header) + 1rem), 50svh - min(19vw, 285px) + var(--header) / 2); z-index: 1; }
+    [data-ready] .diagram { max-height: 53svh; }
+    [data-ready] .controls { display: flex; gap: .5rem; }
+    [data-step="0"] li:nth-child(1), [data-step="1"] li:nth-child(2), [data-step="2"] li:nth-child(3) { background: linear-gradient(var(--accent),var(--accent)) no-repeat left 0 / 5rem 2px; }
+    [data-step="0"] li:nth-child(1) span, [data-step="1"] li:nth-child(2) span, [data-step="2"] li:nth-child(3) span { color: var(--accent); }
+    [data-step="0"] li:nth-child(1) p, [data-step="1"] li:nth-child(2) p, [data-step="2"] li:nth-child(3) p { color: var(--soft); }
+    @container viewport (max-width: 50rem) {
+      [data-ready] figure { top: calc(var(--header) + .5rem); }
+      [data-ready] .diagram { max-height: 30svh; }
+      [data-ready] li { min-height: clamp(225px, 32svh, 330px); }
+      [data-ready] .controls { gap: .2rem; }
+      [data-ready] button { width: 36px; height: 36px; }
+    }
+  }
+  @container viewport (max-width: 19rem) {
+    .transport, figcaption { flex-wrap: wrap; gap: .45rem; }
+    .diagram { font-size: 24px; }
+  }
+</style>

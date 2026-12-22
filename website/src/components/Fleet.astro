@@ -1,0 +1,146 @@
+---
+import { cluster } from '../illustration/fleet';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const names = zh ? ['深度研究', '代码审查', '客户支持'] : ['Research', 'Code review', 'Support'];
+const phases = zh ? ['排队中', '执行中', '已交付'] : ['Queued', 'Running', 'Delivered'];
+const groups = names.map((name, i) => ({ name, ...cluster(i) }));
+---
+<section id="fleet" class="chapter fleet">
+  <div class="wrap">
+    <header class="centered">
+      <h2>{zh ? '一眼看清所有 Agent 的运行状态' : 'Your entire fleet, in one view.'}</h2>
+      <p>{zh ? '从代码审查到客户支持，随时看清哪些任务在排队，哪些已经交付。' :
+        'See what’s queued, running, and delivered across every workload.'}</p>
+    </header>
+    <figure>
+      <div class="landscape" role="group" aria-label={zh ? '选择工作负载' : 'Explore workloads'}>
+        <svg class="paths" viewBox="0 0 1200 440" aria-hidden="true">
+          <defs>
+            <pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse">
+              <path d="M0 18L36 0 72 18 36 36Z" fill="none" stroke="#938aca" stroke-opacity=".2" stroke-width=".8"/>
+              <circle r="1.6" cx="36" cy="36" fill="#c6beff"/>
+            </pattern>
+          </defs>
+          <rect x="-400" y="-100" width="2000" height="670" fill="url(#grid)"/>
+          {[-1,1].map(k => (
+            <g transform={'translate(600 0) scale('+k+' 1)'} stroke="#978cec" fill="none">
+              {[0,10,20].map(y=>(
+                <path transform={'translate(0 '+y+')'} opacity=".6" d="M0 255L183 163L234 188L410 100M0 272L232 388L330 339L409 378L650 258"/>
+              ))}
+              <path stroke="#beb0ff" stroke-width="2" stroke-dasharray="9 53" d="M0 265L183 173L234 198L410 110M0 282L232 398L330 349L409 388L650 268"/>
+              <circle fill="#aaa3ff" r="3" cx="330" cy="349"/>
+              <circle fill="#aaa3ff" r="3" cx="234" cy="198"/>
+            </g>
+          ))}
+        </svg>
+        {groups.map(({ name }, i) => (
+          <button type="button" disabled aria-pressed={i === 1} data-group={i}>
+            <img src={'/fleet/'+i+'.svg'} loading="lazy" width="640" height="445" alt="" />
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+      <figcaption aria-live="polite" aria-atomic="true">
+        {groups.map(({name,counts},i)=>(
+          <div hidden={i!==1}>
+            <strong>{zh ? name + '示例' : name + ' sample'}</strong>
+            {phases.map((phase,k)=><span>{phase} <b>{counts[k]}</b></span>)}
+          </div>
+        ))}
+      </figcaption>
+    </figure>
+  </div>
+</section>
+<script>
+  const fleet = document.getElementById('fleet')!;
+  const view = fleet.querySelector<HTMLElement>('.landscape')!;
+  const buttons = view.querySelectorAll('button');
+  const totals = fleet.querySelectorAll<HTMLElement>('figcaption > div');
+  buttons.forEach((button, i) => {
+    button.disabled = false;
+    button.addEventListener('click', () => {
+      buttons.forEach((b, j) => {
+        b.setAttribute('aria-pressed', String(i === j));
+        totals[j].hidden = i !== j;
+      });
+    });
+  });
+  // Scroll separates the islands; keep DOM buttons in place for keyboard navigation.
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let pending = false;
+  function position() {
+    pending = false;
+    const { top, height } = view.getBoundingClientRect();
+    if (reduce.matches || top > innerHeight || top + height < 0) {
+      view.style.removeProperty('--fold');
+      return;
+    }
+    const remaining = Math.min(1, Math.max(0, (top - innerHeight * .33) / (innerHeight * .63)));
+    view.style.setProperty('--fold', remaining.toFixed(3));
+  }
+  function sync() {
+    if (!pending) requestAnimationFrame(position);
+    pending = true;
+  }
+  window.addEventListener('scroll', sync, {passive:true});
+  window.addEventListener('resize', sync);
+  reduce.addEventListener('change', sync);
+  position();
+</script>
+<style>
+  .fleet { overflow: clip; padding-block: clamp(5rem,11svh,8rem) clamp(4rem,9svh,7rem); }
+  figure { margin-top: 2.75rem; }
+  .landscape { position: relative; isolation: isolate; aspect-ratio: 1200/440; --fold: 0; }
+  .paths, .landscape::before { position:absolute; pointer-events:none; z-index:-1; }
+  .landscape::before {
+    content:''; inset:-34% -20%;
+    background: radial-gradient(ellipse, #211945 0%, #1c173399 38%, transparent 67%);
+  }
+  .paths { width: 150%; left: -25%; top: -25%; height: 150%; mask-image: radial-gradient(ellipse closest-side, black 49%,transparent); }
+  button { position: absolute; top:0; width:31%; height:84%; display:flex; align-items:center; flex-direction:column; }
+  button:nth-of-type(1) { left:0; --offset: 1; }
+  button:nth-of-type(2) { left:32%; width:36%; height:100%; z-index:1; --offset: 0; }
+  button:nth-of-type(3) { right:0; --offset:-1; }
+  img {
+    position: absolute; width:137%; max-width:none; height:auto; top:6%;
+    transform: translate(calc(var(--fold) * var(--offset) * 28%),calc(var(--fold) * 8%));
+    transition: opacity .35s, filter .35s; pointer-events:none;
+  }
+  button:nth-of-type(2) img { top:11%; width:132%; transform: translateY(calc(var(--fold) * -14%)); }
+  button[aria-pressed=false] img { opacity:.84; filter:saturate(.75); }
+  button:hover img, button:focus-visible img { filter:saturate(1); opacity:1; }
+  button:disabled { cursor: default; }
+  button span { position:absolute; top:0; color:var(--soft); font-size:.95rem; display:flex; gap:.55rem; align-items:center; }
+  button span::before { content:''; width:.45rem; height:.45rem; border-radius:50%; background:var(--muted); }
+  [aria-pressed=true] span, button:hover span { color:var(--text); }
+  [aria-pressed=true] span::before { background:var(--mint); box-shadow:0 0 11px #36ef8d99; }
+  button span::after { content:''; position:absolute; top:calc(100% + .5rem); left:50%; height:clamp(14px,3vw,46px); width:1px; background:linear-gradient(#e1ddffa8,transparent); }
+  figcaption { position:relative; margin-top:1.8rem; }
+  figcaption div, figcaption span { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; }
+  figcaption div { gap:1.65rem; font-size:.93rem; color:var(--muted); }
+  figcaption strong { font-weight:510; padding-right:1.65rem; border-right:1px solid var(--line); }
+  figcaption b { color:var(--text); font:500 1rem var(--mono); }
+  figcaption span { gap:.6rem; }
+  figcaption span::before { content:''; background:var(--violet); width:.48rem; height:.48rem; border-radius:2px; }
+  figcaption span:nth-of-type(2)::before { background:var(--blue); }
+  figcaption span:last-of-type::before { background:var(--mint); }
+  @container viewport (max-width:50rem) {
+    .fleet { padding-block:2.8rem; }
+    figure { margin-top:1.8rem; }
+    .landscape { margin-inline:-2%; aspect-ratio: 2.1; }
+    img, button:nth-of-type(2) img { top:24%; }
+    button span { font-size:clamp(.7rem,2.6vw,.93rem); gap:.23rem; }
+    button span::after { height:14px; }
+    figcaption div { gap:.75rem; font-size:.82rem; }
+    figcaption span { gap:.35rem; }
+    figcaption b { font-size:.86rem; }
+    figcaption strong { width:100%; text-align:center; padding:0; border:none; }
+  }
+  @container viewport (max-width:22rem) {
+    .landscape { aspect-ratio:1.55; }
+    button span { font-size:.66rem; }
+    img, button:nth-of-type(2) img { top:38%; }
+    button span::after { display:none; }
+  }
+</style>

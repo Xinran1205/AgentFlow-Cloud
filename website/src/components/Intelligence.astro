@@ -1,0 +1,145 @@
+---
+import DecisionSwitch from './DecisionSwitch.astro';
+import Icon from './Icon.astro';
+import { replay } from '../illustration/decisions';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const policies = [replay(false), replay(true)];
+const workloads = zh ? ['对话等待 P95','索引等待 P95'] : ['Chat wait · P95','Index wait · P95'];
+const duration = Math.max(...policies.map(p => p.history.length));
+const ceiling = Math.max(...policies.flatMap(p => p.history)) * 1.12;
+const series = policies.map(({history}) => [0,...history].map((v,k) =>
+  (k * 500 / duration).toFixed(1) + ',' + (118 - v * 112 / ceiling).toFixed(1)
+).join(' '));
+const notes = zh
+  ? ['索引流量突增，对话在同一队列中等待。回放建议策略，比较两类请求的代价。', '对话等待缩短，索引等待增加。总并发仍为 8，空闲名额可由索引任务借用。']
+  : ['Bursts of indexing leave chats waiting in the same queue. Replay the proposed policy to compare both workloads.',
+     'Chats wait less. Indexing waits longer. The same eight slots serve both, with unused slots available for indexing.'];
+---
+<section class="chapter intelligence" id="intelligence">
+  <div class="wrap split">
+    <div class="lead">
+      <div class="signature"><img width="24" height="24" src="/keplith.svg" loading="lazy" alt=""/> Keplith Intelligence</div>
+      <h2>{zh ? '用昨天的负载，预演明天的策略' : 'Test tomorrow’s policies on yesterday’s workloads.'}</h2>
+      <p>{zh ? '让 AI 找出拥堵原因，建议如何调配资源。上线前先用同一批请求回放，看看谁能更快得到结果，谁需要多等一会儿。'
+        : 'Let AI diagnose a spike and propose a policy. Replay the same traffic to see who benefits and who waits longer.'}</p>
+      <details>
+        <summary>{zh?'查看策略边界':'View policy safeguards'} <Icon name="plus" size={16}/></summary>
+        <p>{zh ? '调整只作用于后续请求，保留固定总并发。若后台等待超过团队设定的上限，或观测数据过期，就退回原策略。本次回放不会改变运行环境。'
+          : 'Apply changes only to new calls, within the same concurrency limit. Revert if background waits exceed the team’s limit or telemetry goes stale. This replay runs locally and changes no infrastructure.'}</p>
+      </details>
+    </div>
+    <figure>
+      <figcaption>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M2 12h5l3-9 4 18 3-9h5"/>
+        </svg>
+        {zh ? '策略回放' : 'Policy replay'}
+        <span>{zh ? '模拟' : 'Simulation'}</span>
+      </figcaption>
+      <div class="panel">
+        <h3>{zh?'建议为实时对话预留 3 个推理名额':'Reserve three inference slots for chat'}</h3>
+        <p>{zh ? '模拟 '+policies[0].processed+' 次调用，8 个并发名额，每次 1 秒。' :
+          policies[0].processed+' calls, 8 slots, 1 second per call.'}</p>
+        <DecisionSwitch names={zh?['原始策略','回放建议策略']:['Original policy','Replay proposal']} label={zh?'选择回放策略':'Select policy'}/>
+        <div class="chart">
+          <div class="tag">{zh ? '排队中的对话' : 'Queued chats'}<span>{zh?'原始策略':'Original'} <i></i> {zh?'建议策略':'Proposal'}</span></div>
+          <svg class="plot" viewBox="0 0 500 120" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="original" x2="0" y2="1">
+                <stop stop-color="#b088ff" stop-opacity=".35"/><stop offset="1" stop-color="#b088ff" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="proposal" x2="0" y2="1">
+                <stop stop-color="#52ffb2" stop-opacity=".42"/><stop offset="1" stop-color="#52ffb2" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            {[8,45,82,119].map(y=><path d={'M0 '+y+'h500'} stroke="#ffffff1a" stroke-dasharray="3 5"/>)}
+            {series.map((line,i)=><g class={'curve curve-'+i}>
+              <polygon points={'0,120 '+line+' 500,120'} fill={i===0?'url(#original)':'url(#proposal)'}/>
+              <polyline points={line} fill="none" stroke={i===0?'#bc96ff':'#47efa4'} stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            </g>)}
+          </svg>
+          <div class="axis"><span>0s</span><span>{duration/2}s</span><span>{duration}s</span></div>
+        </div>
+        <div class="result" role="status" aria-atomic="true">
+          {policies.map(({chat,batch},i)=>(
+            <div data-variant={i} hidden={i!==0}>
+              <div class="metrics">
+                {[chat,batch].map((n,j)=>(
+                  <div>
+                    <span>{workloads[j]}</span>
+                    <b>{i===1 && <small>{[policies[0].chat,policies[0].batch][j]}s → </small>}{n}s</b>
+                  </div>
+                ))}
+              </div>
+              <p>{notes[i]}</p>
+            </div>
+          ))}
+        </div>
+        <p class="fallback">{zh
+          ? '建议策略下，对话和索引的 P95 等待时间分别为 '+policies[1].chat+' 秒和 '+policies[1].batch+' 秒。'
+          : 'The proposal gives a P95 wait of '+policies[1].chat+'s for chat and '+policies[1].batch+'s for indexing.'}</p>
+      </div>
+    </figure>
+  </div>
+</section>
+<style>
+  .intelligence { border-block:1px solid var(--line); background:radial-gradient(ellipse 62% 92% at 75% 62%,#1e1831,transparent), #121014; }
+  .signature, summary, figcaption { display:flex; align-items:center; gap:.68rem; }
+  .signature { font-size:1.05rem; font-weight:550; letter-spacing:-.03em; margin-bottom:1.6rem; }
+  .signature img { object-fit:contain; }
+  summary { margin-top:1.4rem; color:var(--mint); font-weight:500; min-height:44px; width:fit-content; max-width:100%; }
+  summary:hover { text-decoration:underline; }
+  details p { font-size:.94rem; margin-top:.6rem; }
+  details[open] :global(svg) { transform:rotate(45deg); }
+  figure {
+    border:1px solid #ffffff2b; border-radius:17px; background:linear-gradient(135deg,#201f27,#16151c 70%);
+    box-shadow:0 30px 80px #0b09164d, 0 0 0 8px #c6b2ff08;
+    font-size:.97rem;
+  }
+  figcaption { min-height:62px; border-bottom:1px solid var(--line); font-weight:550; padding: .7rem 1.8rem; }
+  figcaption svg { color:var(--violet); }
+  figcaption span { margin-left:auto; color:var(--soft); font: .77rem var(--mono); }
+  .panel { padding:clamp(1.3rem,2.1vw,2.2rem); }
+  h3 { font-size:clamp(1.24rem,1.65vw,1.55rem); }
+  .panel > p { margin:.65rem 0 1.4rem; }
+  .panel :global(.switch:not([hidden])) ~ .fallback { display:none; }
+  .chart { margin-top:1.35rem; }
+  .tag, .axis { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; color:var(--muted); font-size:.8rem; gap:.45rem; }
+  .tag span { display:flex; align-items:center; gap:.5rem; font-size:.76rem; }
+  .tag span::before, .tag i { content:''; width:9px; height:3px; border-radius:2px; background:var(--violet); }
+  .tag i { background:var(--mint); }
+  .plot { width:100%; height:clamp(80px,12svh,132px); margin-top:.5rem; }
+  .axis { font:.72rem var(--mono); margin-top:.24rem; }
+  .curve { transition:opacity .38s; }
+  .curve-0 { opacity:.34; }
+  .curve-1 { opacity:1; }
+  section:not([data-view="1"]) .curve-1 { opacity:.3; }
+  section:not([data-view="1"]) .curve-0 { opacity:1; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; margin-top:1.3rem; }
+  .metrics div { display:grid; gap:.35rem; }
+  .metrics span { font-size:.84rem; color:var(--muted); }
+  .metrics b { font-size:1.44rem; line-height:1.3; font-weight:560; font-variant-numeric:tabular-nums; }
+  .metrics small { font-size:.95rem; color:var(--muted); font-weight:400; }
+  [data-view="1"] .metrics div:first-child b { color:var(--mint); }
+  [data-view="1"] .metrics div:last-child b { color:#ffc08c; }
+  .result p { font-size:.9rem; color:var(--soft); padding-top:1rem; margin-top:1.13rem; border-top:1px solid var(--line); }
+  @container viewport (max-width:36rem) {
+    figure { box-shadow:none; font-size:.9rem; }
+    figcaption { padding-inline:1rem; flex-wrap:wrap; }
+    .panel { padding:1rem; }
+    .metrics span { font-size:.78rem; }
+    .metrics b { font-size:1.25rem; }
+    .metrics small { font-size:.81rem; }
+    .tag { font-size:.75rem; }
+    .tag span { font-size:.7rem; }
+    .signature { margin-bottom:.9rem; }
+    .panel > p { margin:.45rem 0 .85rem; }
+    .chart, .metrics { margin-top:.85rem; }
+    .result p { padding-top:.65rem; margin-top:.7rem; line-height:1.5; }
+    .plot { height:76px; }
+    summary { margin-top:.8rem; }
+    figcaption { min-height:50px; }
+    .panel h3 { font-size:1.1rem; }
+  }
+</style>

@@ -1,0 +1,102 @@
+---
+import Shell from '../../components/Shell.astro';
+import Icon from '../../components/Icon.astro';
+import Field from '../../components/Field.astro';
+import Benefits from '../../components/Benefits.astro';
+import Fleet from '../../components/Fleet.astro';
+import Inference from '../../components/Inference.astro';
+import Intelligence from '../../components/Intelligence.astro';
+import Delivery from '../../components/Delivery.astro';
+import Platform from '../../components/Platform.astro';
+import Developers from '../../components/Developers.astro';
+import Questions from '../../components/Questions.astro';
+import { links, routes, type Language } from '../../site';
+export const getStaticPaths = routes;
+interface Props { lang: Language }
+const { lang } = Astro.props;
+const zh = lang === 'zh-CN';
+const { docs, flow } = links(lang);
+const title = zh ? 'Keplith · AI Agent 的统一控制平面' : 'Keplith — The control plane for AI agents';
+const description = zh
+  ? '在自己的基础设施上统一调度 Agent。根据任务依赖、交付期限和模型负载分配算力，让更多关键任务按时完成。'
+  : 'Schedule agent runs across your infrastructure. Match model capacity to deadlines and dependencies, and trace every run through delivery.';
+---
+<Shell {lang} {title} {description}>
+  <section class="hero">
+    <div class="wrap stage">
+      <div class="pitch">
+        <p class="category">{zh ? '自托管 AI 基础设施' : 'Self-hosted AI infrastructure'}</p>
+        <h1>{zh ? 'AI Agent 的' : 'The control plane'}<br />{zh ? '统一控制平面' : 'for AI agents.'}</h1>
+        <p class="description">{description}</p>
+        <div class="actions">
+          <a class="btn primary" href={docs}>{zh ? '快速开始' : 'Get started'}<Icon name="arrow" size={19}/></a>
+          <a class="btn" href={flow}><span class="watch"><Icon name="play" size={14}/></span>{zh ? '调度演示' : 'See it in action'}</a>
+        </div>
+      </div>
+      <Field {zh} />
+    </div>
+  </section>
+  <Benefits {zh} />
+  <Fleet {zh} />
+  <Platform {zh} />
+  <Inference {zh} />
+  <Intelligence {zh} />
+  <Delivery {zh} {docs} />
+  <Developers {zh} {docs} />
+  <Questions {zh} {docs} />
+</Shell>
+<style>
+  .hero { overflow: clip; }
+  .stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: 48% 52%;
+    align-items: center;
+    min-height: clamp(545px, 45.2vw, 696px);
+    padding-block: clamp(3rem, 4.8vw, 5rem);
+  }
+  .pitch { position: relative; z-index: 1; }
+  .category {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    color: var(--soft);
+    font-size: .85rem;
+    font-weight: 465;
+    margin-bottom: 1.55rem;
+    letter-spacing: .002em;
+  }
+  .category::before {
+    content: '';
+    width: .48rem;
+    height: .48rem;
+    background: var(--mint);
+    box-shadow: 0 0 12px #36ef8d80;
+    border-radius: 50%;
+  }
+  .description {
+    margin-top: 1.6rem;
+    font-size: clamp(1.05rem, 1.36vw, 1.26rem);
+    color: #c3bfcc;
+    max-width: min(91%, 26.8em);
+    letter-spacing: -.012em;
+    line-height: 1.58;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: .9rem; margin-top: 2.15rem; }
+  .watch { border: 1.6px solid; border-radius: 50%; display: grid; place-items: center; width: 19px; height: 19px; }
+  .watch :global(svg) { margin-left: 1px; }
+  @media (max-width: 930px) {
+    .actions { gap: .65rem; }
+    .actions .btn { padding-inline: .95rem; font-size: .94rem; }
+  }
+  @container viewport (max-width: 50rem) {
+    .stage { grid-template-columns: 100%; padding-block: clamp(3.25rem, 9vw, 4.5rem) 3.2rem; gap: 2.5rem; }
+    .description { max-width: 29em; font-size: 1.05rem; margin-top: 1.2rem; }
+    .category { margin-bottom: 1.15rem; }
+    .actions { margin-top: 1.65rem; }
+  }
+  @media (max-width: 380px) {
+    .actions .btn { padding-inline: .7rem; font-size: .87rem; gap: .45rem; }
+    .actions { gap: .5rem; }
+  }
+</style>

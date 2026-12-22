@@ -1,0 +1,120 @@
+---
+import DecisionSwitch from './DecisionSwitch.astro';
+import { chooseReplica } from '../illustration/decisions';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const options = [chooseReplica(false), chooseReplica(true)];
+const pools = [
+  { x:314, y:120, path:'M145 342l41-21V202l128-64', warm:51 },
+  { x:515, y:225, path:'M145 342l165-83 94 47 111-56', warm:0 },
+  { x:333, y:347, path:'M145 342l95 48 93-46', warm:27 }
+];
+const ids = ['GPU 01','GPU 02','GPU 03'];
+---
+<section class="wrap chapter split inference" id="inference" data-view="0">
+  <div class="lead">
+    <h2>{zh ? <>让每一份算力<wbr/>发挥价值</> : 'Make every GPU count.'}</h2>
+    <p>{zh ? '同一个模型，三个推理实例。Keplith 权衡排队时间与可复用的上下文，选择预计最早返回首个 Token 的实例。'
+      : 'Keplith weighs queue time against cached context to find the fastest route to the first token across three replicas.'}</p>
+    <DecisionSwitch label={zh ? '模拟模型负载' : 'Simulate replica load'} names={zh ? ['常规负载','热点拥堵'] : ['Normal load','Queue spike']}/>
+    <div class="routing" aria-live="polite" aria-atomic="true">
+      {options.map(({replicas,selected},k)=>(
+        <div data-variant={k} hidden={k!==0}>
+          <table>
+            <thead><tr><th scope="col">{zh?'模拟':'Scenario'}</th><th scope="col">{zh?'排队':'Queue'}</th><th scope="col">{zh?'预填充':'Prefill'}</th><th scope="col">{zh?'首 Token':'First token'}</th></tr></thead>
+            <tbody>
+              {replicas.map(({queue,prefill,total},i)=>(
+                <tr class:list={{selected:i===selected}}>
+                  <th scope="row">{ids[i]}</th><td>{queue} ms</td><td>{prefill} ms</td><td>{total} ms</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>{k===0 ? (zh ? '选中 GPU 01。缓存节省的计算时间超过了额外等待。' : 'GPU 01 wins. Its cached prefix more than offsets the longer queue.')
+            : (zh ? '切换到 GPU 02。即使重新处理全部上下文，也比继续等更快。' : 'GPU 02 wins. Processing the full prompt is now faster than waiting for GPU 01.')}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+  <figure aria-hidden="true">
+    <svg viewBox="0 0 680 485" fill="none">
+      <defs>
+        <pattern id="iso" width="36" height="18" patternUnits="userSpaceOnUse"><path d="M0 9L18 0 36 9 18 18Z" stroke="#958ac3" stroke-opacity=".22" stroke-width=".7"/></pattern>
+        <radialGradient id="fade"><stop offset=".45" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+        <mask id="edge"><ellipse cx="340" cy="254" rx="345" ry="245" fill="url(#fade)"/></mask>
+        <g id="prefix">
+          <path fill="currentColor" d="M-13 0L0 -6.5 13 0 0 6.5Z"/>
+          <path fill="currentColor" opacity=".38" d="M-13 0L0 6.5v13L-13 13Z"/>
+          <path fill="currentColor" opacity=".65" d="M13 0L0 6.5v13L13 13Z"/>
+        </g>
+      </defs>
+      <rect width="680" height="485" mask="url(#edge)" fill="url(#iso)"/>
+      {pools.map(({path},i)=>(
+        <g class={'link unit-'+i}>
+          <path d={path} stroke="currentColor" stroke-width="2"/>
+          <path d={path} stroke="currentColor" stroke-width="1" stroke-opacity=".5" transform="translate(0 6)"/>
+          <path class="signal" d={path} stroke="#daf9ff" stroke-width="4" stroke-dasharray="14 600"/>
+        </g>
+      ))}
+      {pools.map(({x,y,warm},i)=>(
+        <g transform={'translate('+x+' '+y+')'} class={'unit unit-'+i}>
+          <path d="M-126 0v12L0 75 126 12V0" stroke="currentColor" fill="#171426"/>
+          <path d="M-126 0L0 -63 126 0 0 63Z" stroke="currentColor" fill="#151528"/>
+          {Array.from({length:64},(_,n)=>{
+            const u=n%8, v=Math.floor(n/8);
+            return <use href="#prefix" class:list={{stored:n<warm}} x={(u-v)*14.7} y={(u+v-7)*7.35-15}/>;
+          })}
+          <text x="0" y="-103" text-anchor="middle">{ids[i]}</text>
+        </g>
+      ))}
+      <g transform="translate(118 320)" color="#c194ff">
+        <path d="M-50 12L0 37 50 12 0 -13Z" fill="#1f1433" stroke="currentColor"/>
+        {[0,1,2,3].map(i=><use href="#prefix" x={(i%2-Math.floor(i/2))*17} y={((i%2+Math.floor(i/2))-1)*8.5-5}/>)}
+        <text text-anchor="middle" y="71">{zh?'模型请求':'Prompt'}</text>
+      </g>
+    </svg>
+  </figure>
+</section>
+<style>
+  .inference { grid-template-columns:minmax(0, 54%) minmax(0,40%); }
+  .lead { grid-area: 1/2; }
+  .lead > p { margin-bottom:1.7rem; }
+  table { width:100%; font-size:.87rem; border-collapse:collapse; color:var(--soft); font-variant-numeric:tabular-nums; }
+  .routing { margin-top:1.45rem; }
+  th { color:var(--muted); font-weight:450; }
+  th, td { text-align:right; padding-block:.6rem; }
+  tr > :first-child { text-align:left; }
+  tbody tr { border-top:1px solid var(--line); }
+  tbody th { font-family:var(--mono); }
+  .selected, .selected th { color:var(--mint); font-weight:550; }
+  .routing p { font-size:.93rem; margin-top:.9rem; min-height:3.3em; color:var(--soft); }
+  figure { position:relative; isolation:isolate; }
+  figure::before { content:''; position:absolute; z-index:-1; inset:-14% -3%; background:radial-gradient(ellipse,#252146a6,transparent 70%); }
+  svg { width:100%; overflow:visible; }
+  text { font:500 17px var(--mono); fill:var(--soft); }
+  .unit { color:#645c94; }
+  .unit use:not(.stored) { color:#413c60; }
+  .stored { color:#7fa1de; }
+  .link { color:#60547c; }
+  .signal { display:none; }
+  [data-view="0"] .unit-0, [data-view="1"] .unit-1 { color:var(--mint); }
+  [data-view="0"] .unit-0 text, [data-view="1"] .unit-1 text { fill:var(--mint); }
+  [data-view="0"] .unit-0 .stored, [data-view="1"] .unit-1 use:not(.stored) { color:#27c0ff; }
+  [data-view="0"] .unit-0 .signal, [data-view="1"] .unit-1 .signal { display:block; animation:send 1.2s both; }
+  @keyframes send { from { stroke-dashoffset:14; } to { stroke-dashoffset:-435; } }
+  @container viewport (max-width: 55rem) {
+    .inference { grid-template-columns:minmax(0,1fr); }
+    .lead { grid-area:auto; }
+    figure { width:min(100%,36rem); margin-inline:auto; }
+    text { font-size:22px; }
+  }
+  @container viewport (max-width: 27rem) {
+    table { font-size:.77rem; }
+    .routing { margin-top:1rem; }
+    .lead > p { margin-bottom:1rem; }
+    .routing p { font-size:.87rem; }
+  }
+  @container viewport (max-width: 19rem) {
+    table { font-size:.68rem; table-layout:fixed; }
+  }
+</style>

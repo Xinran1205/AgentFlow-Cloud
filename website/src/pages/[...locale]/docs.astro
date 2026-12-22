@@ -1,0 +1,172 @@
+---
+import Shell from '../../components/Shell.astro';
+import Handoff from '../../components/Handoff.astro';
+import Snippet from '../../components/Snippet.astro';
+import Icon from '../../components/Icon.astro';
+import { links, repo, routes, type Language } from '../../site';
+export const getStaticPaths = routes;
+interface Props { lang: Language }
+const { lang } = Astro.props;
+const zh = lang === 'zh-CN';
+const { home, flow } = links(lang);
+const title = zh ? '快速开始 · Keplith 文档' : 'Get started · Keplith Docs';
+const description = zh
+  ? '在你的基础设施上启动 Keplith，提交第一个任务，追踪执行过程与最终交付。'
+  : 'Run Keplith on your own infrastructure. Submit a job, follow its execution, and inspect the result.';
+const contents = [
+  ['quickstart', zh ? '快速开始' : 'Quickstart'],
+  ['build', zh ? '获取并构建' : 'Get the code'],
+  ['example', zh ? '验证任务交接' : 'Verify a handoff'],
+  ['api', zh ? '使用 HTTP API' : 'Use the HTTP API'],
+  ['reference', zh ? '进一步探索' : 'Next steps'],
+];
+const clone = 'git clone ' + repo + '.git\ncd AgentFlow-Cloud';
+const build = [
+  'npm install --prefix .local/pg-proof --ignore-scripts --no-audit --no-fund `',
+  '  @embedded-postgres/windows-x64@17.12.0-beta.19 pg@8.23.1',
+  'mvn -B -ntp -f control/pom.xml package',
+].join('\n');
+const run = `$api = 'http://127.0.0.1:8080'
+$key = [guid]::NewGuid().ToString()
+$headers = @{
+  Authorization = "Bearer $env:AF_CLIENT_KEY"
+  'Idempotency-Key' = $key
+}
+$body = @{
+  agent = 'fixed'
+  version = '1'
+  input = 'demo'
+} | ConvertTo-Json
+$run = Invoke-RestMethod -Method Post -Uri "$api/runs" \`
+  -Headers $headers -ContentType 'application/json' -Body $body
+$run.id`;
+const check = `Invoke-RestMethod -Uri "$api/runs/$($run.id)" \`
+  -Headers @{Authorization = $headers.Authorization}`;
+const manual = repo + '/blob/main/docs/run-tracking.md';
+---
+<Shell {lang} {title} {description} guide>
+  <div class="wrap docs">
+    <aside>
+      <nav aria-label={zh ? '本页目录' : 'On this page'}>
+        <strong><Icon name="book" size={18}/>{zh ? '开发者文档' : 'Documentation'}</strong>
+        {contents.map(([id, name]) => <a href={'#'+id}>{name}</a>)}
+      </nav>
+    </aside>
+    <article>
+      <div class="crumb"><a href={home}>Keplith</a> / {zh ? '文档' : 'Docs'}</div>
+      <h1 id="quickstart">{contents[0][1]}</h1>
+      <p class="lead">{description}</p>
+      <p>{zh
+        ? '这个固定样例会启动临时 PostgreSQL、Java 控制服务和两个 Python Worker。测试结束后会清理本轮数据。无需 Docker、模型账号或 API 密钥。'
+        : 'The test starts a temporary PostgreSQL database, the Java control service, and two Python workers. It removes the test data when it finishes. No Docker, model account, or API key required.'}</p>
+      <div class="requirements">
+        <strong>{zh ? '已验证的运行环境' : 'Tested environment'}</strong>
+        <ul>
+          <li>Windows x64 · PowerShell · Git</li>
+          <li>JDK 21 · Maven · Node.js 24 · npm · Python 3.10+</li>
+        </ul>
+      </div>
+      <h2 id="build">{contents[1][1]}</h2>
+      <p>{zh
+        ? '在 PowerShell 中克隆 Keplith 的源码仓库，进入项目根目录。'
+        : 'Clone the Keplith repository in PowerShell and enter the project directory.'}</p>
+      <Snippet {zh} code={clone} label="PowerShell"/>
+      <p>{zh
+        ? '安装测试用的数据库依赖并打包控制服务。看到 BUILD SUCCESS 后继续。'
+        : 'Install the database packages for the test, then build the control service. Wait for BUILD SUCCESS before continuing.'}</p>
+      <Snippet {zh} code={build} label="PowerShell"/>
+      <h2 id="example">{contents[2][1]}</h2>
+      <p>{zh
+        ? '从仓库根目录运行 HTTP 契约测试。运行期间会启动和重启服务，请等到命令返回。'
+        : 'Run the HTTP contract tests from the repository root. The suite starts and restarts the service several times. Wait for the command to return.'}</p>
+      <Snippet {zh} code="node tools/control-test.mjs" label="PowerShell"/>
+      <p>{zh
+        ? '在双 Worker 场景中，A 领取任务后暂停。B 获得授权并接手，A 随后尝试提交，服务拒绝这次迟到的提交。'
+        : 'In the two-worker case, A pauses after claiming a run. B takes over with authorization. A then tries to publish a late report, which the service rejects.'}</p>
+      <ul>
+        <li>{zh ? 'A 的迟到提交收到' : 'A’s late submission gets'} <code>HTTP 409</code>{zh ? '。' : '.'}</li>
+        <li>{zh ? '原任务编号只返回 B 的报告，来源为' : 'The original run ID returns only B’s report with source'} <code>fixture-2</code>{zh ? '。' : '.'}</li>
+        <li>{zh ? '测试结束后，PowerShell 中的' : 'When the command finishes, check that'} <code>$LASTEXITCODE</code> {zh ? '应为 0。' : 'is 0.'}</li>
+      </ul>
+      <h2 id="api">{contents[3][1]}</h2>
+      <p>{zh
+        ? '如需手动发起请求，请单独启动服务。以上测试结束后不会保留进程。准备一个空的 PostgreSQL 数据库，在服务端配置以下环境变量。'
+        : 'To send requests manually, start a separate service. The test above leaves no running server. Prepare an empty PostgreSQL database and set these environment variables on the server.'}</p>
+      <dl>
+        <dt>AF_DB_URL · AF_DB_USER · AF_DB_PASSWORD</dt>
+        <dd>{zh ? 'JDBC 连接地址、可建表的用户和密码。' : 'JDBC URL, a user with permission to create tables, and its password.'}</dd>
+        <dt>AF_CLIENT_KEY · AF_WORKER_A_KEY · AF_WORKER_B_KEY · AF_HANDOFF_KEY</dt>
+        <dd>{zh ? '分别设置独立的随机密钥，每个至少 24 个可见 ASCII 字符。' : 'Set four distinct random secrets, each at least 24 visible ASCII characters long.'}</dd>
+      </dl>
+      <Snippet {zh} label="PowerShell" code="java -jar control/target/control.jar"/>
+      <h3>POST /runs</h3>
+      <p>{zh
+        ? '在另一个 PowerShell 窗口中只设置调用方的 AF_CLIENT_KEY。发送以下请求并保留返回的编号。'
+        : 'In a second PowerShell window, set only the caller’s AF_CLIENT_KEY. Send this request and keep the ID it returns.'}</p>
+      <Snippet {zh} code={run} label="PowerShell"/>
+      <p>{zh
+        ? '如未收到响应，在同一窗口用原来的 $headers 和 $body 重发最后的请求。重新生成 $key 会创建新任务。'
+        : 'If the response is lost, repeat the final request with the original $headers and $body in the same window. A new $key creates a new run.'}</p>
+      <h3>GET /runs/&#123;id&#125;</h3>
+      <p>{zh
+        ? '先用原编号查询，状态应为 waiting。'
+        : 'Look up the run by ID. Its initial state should be waiting.'}</p>
+      <Snippet {zh} code={check} label={zh ? '调用窗口' : 'Client window'}/>
+      <p>{zh
+        ? '打开第三个窗口，将 Worker A 的密钥设为 AF_WORKER_KEY，把占位符替换为上面拿到的编号。'
+        : 'In a third window, set AF_WORKER_KEY to worker A’s key and replace the placeholder with the ID from the previous step.'}</p>
+      <Snippet {zh} code="python worker/fixed_worker.py '<Run-ID>' --pause" label={zh ? 'Worker 窗口' : 'Worker window'}/>
+      <p>{zh
+        ? '回到调用窗口，查询执行中的任务。然后在 Worker 窗口按回车放行，再次查询以核对报告与来源。'
+        : 'In the client window, check the running job. Press Enter in the worker window to release it, then repeat the lookup to inspect the report and its sources.'}</p>
+      <h2 id="reference">{contents[4][1]}</h2>
+      <div class="next">
+        <a class="inline-link" href="#handoff">{zh ? '查看任务交接示意' : 'Explore the handoff'}<Icon name="arrow" size={18}/></a>
+        <a class="inline-link" href={flow}>{zh ? '探索推理资源调度' : 'Explore inference scheduling'}<Icon name="arrow" size={18}/></a>
+        <a class="inline-link" href={manual} target="_blank" rel="noopener">{zh ? '完整运行指南' : 'Detailed setup guide (Chinese)'}<Icon name="external" size={17}/></a>
+        <a class="inline-link" href={repo + '/blob/main/tools/control-test.mjs'} target="_blank" rel="noopener">{zh ? '查看测试源码' : 'View the contract tests'}<Icon name="external" size={17}/></a>
+      </div>
+    </article>
+  </div>
+  <Handoff {zh} />
+</Shell>
+<style>
+  .docs {
+    display: grid;
+    grid-template-columns: 22% minmax(0, 780px);
+    column-gap: 7%;
+    align-items: start;
+    padding-block: clamp(3rem, 6vw, 6rem) var(--space);
+  }
+  aside { position: sticky; top: calc(var(--header) + 2rem); }
+  aside nav { display: grid; gap: .2rem; }
+  aside strong { font-size: 1rem; display: flex; align-items: center; gap: .7rem; font-weight: 570; margin-bottom: .95rem; }
+  aside :global(svg) { color: var(--mint); }
+  aside a { border-left: 1px solid var(--line); padding: .7rem 1rem; font-size: .91rem; color: var(--muted); }
+  aside a:hover, aside a[aria-current] { color: var(--text); border-color: var(--mint); }
+  .crumb { color: var(--muted); font-size: .88rem; margin-bottom: 1.45rem; word-spacing: .5rem; }
+  .crumb a { color: var(--mint); }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: clamp(2.2rem, 5vw, 4.1rem); }
+  h2 { font-size: clamp(1.65rem, 2.65vw, 2.3rem); margin-top: 3.5rem; padding-top: 3rem; border-top: 1px solid var(--line); }
+  h3 { font-family: var(--mono); font-size: 1.15rem; margin-top: 2.6rem; }
+  h1, h2, h3 { scroll-margin-top: 1.25rem; }
+  .lead { font-size: clamp(1.18rem, 1.8vw, 1.45rem); color: var(--soft); }
+  p, ul, dl { margin-block: 1.4rem; }
+  p, li, dd { font-size: 1.04rem; max-width: 70ch; line-height: 1.75; overflow-wrap: anywhere; color: #c0bdcb; }
+  ul { padding-left: 1.3rem; }
+  li + li { margin-top: .55rem; }
+  li::marker { color: var(--mint); }
+  article code, dt { font-family: var(--mono); font-size: .92rem; color: #beaffd; overflow-wrap: anywhere; }
+  dd { margin: .5rem 0 1.35rem; }
+  .requirements { padding: 1.4rem 1.5rem; background: #bc8fff0c; border-left: 2px solid var(--violet); }
+  .requirements ul { margin: .7rem 0 0; }
+  .requirements li { font-size: .98rem; margin-top: .16rem; }
+  .next { display: grid; gap: 1rem; justify-items: start; margin-top: 1.75rem; }
+  @container viewport (max-width: 55rem) {
+    .docs { grid-template-columns: minmax(0,1fr); }
+    aside { display: none; }
+    h2 { margin-top: 2.5rem; padding-top: 2.35rem; }
+    p, li, dd { font-size: 1rem; }
+  }
+</style>

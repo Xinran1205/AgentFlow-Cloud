@@ -1,0 +1,206 @@
+---
+import Brand from './Brand.astro';
+import Icon from './Icon.astro';
+import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import { links, repo, type Language } from '../site';
+import '../styles/base.css';
+
+interface Props { lang: Language; title: string; description: string; guide?: boolean }
+const { lang, title, description, guide = false } = Astro.props;
+const zh = lang === 'zh-CN';
+const { home, docs, flow, dev } = links(lang);
+const enPath = guide ? '/docs/' : '/';
+const zhPath = '/zh' + enPath;
+const nav = [
+  { url: home, label: zh ? '产品概览' : 'Overview' },
+  { url: flow, label: zh ? '智能调度' : 'Scheduling' },
+  { url: home+'#intelligence', label: zh ? '智能运维' : 'Intelligence' },
+  { url: dev, label: zh ? '开发者' : 'Developers' },
+  { url: docs, label: zh ? '文档' : 'Docs' },
+];
+const menuLabel = zh ? '主导航' : 'Navigation';
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#100d0e" />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Keplith" />
+    <meta property="og:locale" content={zh ? 'zh_CN' : 'en_US'} />
+    <link rel="icon" type="image/svg+xml" href="/keplith.svg" />
+    <link rel="preload" as="font" href={geist} type="font/woff2" crossorigin />
+    <link rel="alternate" hreflang="en" href={enPath} />
+    <link rel="alternate" hreflang="zh-CN" href={zhPath} />
+    <link rel="alternate" hreflang="x-default" href={enPath} />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">{zh ? '跳至正文' : 'Skip to content'}</a>
+    <header id="top">
+      <div class="wrap bar">
+        <Brand home={home} />
+        <nav class="desktop" aria-label={menuLabel}>
+          {nav.map(item => <a href={item.url} aria-current={item.url === Astro.url.pathname ? 'page' : undefined}>{item.label}</a>)}
+        </nav>
+        <div class="utilities">
+          <details class="language" name="navigation">
+            <summary aria-label={zh ? '中文，切换语言' : 'EN, change language'}>
+              <Icon name="globe" size={17}/>{zh ? '中文' : 'EN'}<Icon name="chevron" size={14}/>
+            </summary>
+            <div class="dropdown">
+              <a href={enPath} lang="en" hreflang="en">English {!zh && <Icon name="tick" size={16}/>}</a>
+              <a href={zhPath} lang="zh-CN" hreflang="zh-CN">简体中文 {zh && <Icon name="tick" size={16}/>}</a>
+            </div>
+          </details>
+          <a class="github" href={repo} target="_blank" rel="noopener" aria-label="GitHub">
+            <Icon name="github" size={18}/><span>GitHub</span><Icon name="external" size={15}/>
+          </a>
+          <details class="mobile" name="navigation">
+            <summary aria-label={menuLabel}><Icon name="menu" size={23}/><Icon name="close" size={23}/></summary>
+            <nav class="dropdown" aria-label={menuLabel}>
+              {nav.map(item => <a href={item.url}>{item.label}</a>)}
+              <a href={home + '#faq'}>{zh ? '常见问题' : 'FAQ'}</a>
+            </nav>
+          </details>
+        </div>
+      </div>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <div class="wrap">
+        <Brand home={home} />
+        <nav aria-label={zh ? '页脚' : 'Footer'}>
+          <a href={docs}>{zh ? '入门指南' : 'Get started'}</a>
+          <a href={home + '#faq'}>{zh ? '常见问题' : 'FAQ'}</a>
+          <a href={repo} target="_blank" rel="noopener">GitHub <Icon name="external" size={14}/></a>
+        </nav>
+        <small>© {new Date().getFullYear()} Keplith</small>
+      </div>
+    </footer>
+    <script>
+      const menus = document.querySelectorAll<HTMLDetailsElement>('header details');
+      for (const menu of menus) {
+        document.addEventListener('click', (event) => {
+          if (event.target instanceof Element && (!menu.contains(event.target) || event.target.closest('a'))) {
+            menu.open = false;
+          }
+        });
+        menu.addEventListener('focusout', event => {
+          if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) menu.open = false;
+        });
+        menu.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && menu.open) {
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+          }
+        });
+      }
+      const targets = Array.from(document.querySelectorAll<HTMLElement>('main section[id], article :is(h1,h2)[id]'));
+      const links = document.querySelectorAll<HTMLAnchorElement>('header nav a, aside nav a');
+      const languages = document.querySelectorAll<HTMLAnchorElement>('.language a');
+      let active: string | undefined;
+      function updateNavigation() {
+        const here = targets.findLast(target => target.getBoundingClientRect().top < window.innerHeight * .32);
+        const section = here ? '#' + here.id : '';
+        if (section === active) return;
+        active = section;
+        languages.forEach(link => { link.hash = section === '#quickstart' ? '' : section; });
+        for (const link of links) {
+          if (link.pathname === location.pathname && (link.hash === ({'#fleet':'', '#inference':'#how-it-works', '#execution':'#intelligence', '#faq':'#developers'}[section] ?? section) || (!link.hash && link.pathname.endsWith('/docs/')))) {
+            link.setAttribute('aria-current', link.hash ? 'location' : 'page');
+          } else {
+            link.removeAttribute('aria-current');
+          }
+        }
+      }
+      addEventListener('scroll', updateNavigation, { passive: true });
+      addEventListener('resize', updateNavigation);
+      addEventListener('pageshow', updateNavigation);
+      updateNavigation();
+    </script>
+  </body>
+</html>
+
+<style>
+  .skip { position: fixed; top: -10rem; left: 1rem; padding: 1rem; z-index: 20; background: var(--bg); }
+  .skip:focus { top: 1rem; }
+  header { border-bottom: 1px solid var(--line); position: relative; z-index: 5; background: var(--bg); }
+  @media (min-height: 730px) and (min-width: 881px) {
+    header { position: sticky; top: 0; background: #100d0eed; backdrop-filter: blur(18px); }
+  }
+  .bar, .utilities, nav, nav a, summary, .github, footer .wrap {
+    display: flex;
+    align-items: center;
+  }
+  .bar { min-height: 80px; justify-content: space-between; position: relative; }
+  nav { gap: clamp(1.5rem, 2.75vw, 2.7rem); }
+  nav a, .utilities { font-size: .91rem; font-weight: 480; color: var(--muted); }
+  nav a { gap: .4rem; min-height: 44px; transition: color .18s; }
+  nav a:hover, nav [aria-current], summary:hover, [open] summary { color: var(--text); }
+  .utilities { gap: 1.5rem; }
+  .github {
+    min-height: 38px;
+    padding: 0 .83rem;
+    gap: .55rem;
+    border: 1px solid #ffffff38;
+    border-radius: var(--radius);
+    color: var(--text);
+    font-weight: 550;
+    background: #ffffff03;
+    transition: background .18s, border-color .18s;
+  }
+  .github :global(svg:last-child) { color: var(--muted); }
+  .github:hover { background: #ffffff0d; border-color: #ffffff65; }
+  summary { min-height: 44px; color: var(--soft); justify-content: center; gap: .45rem; }
+  .language { position: relative; font-size: .84rem; }
+  [open].language summary :global(svg:last-child) { transform: rotate(180deg); }
+  .dropdown {
+    position: absolute;
+    top: calc(100% + .25rem);
+    right: 0;
+    z-index: 3;
+    border: 1px solid #ffffff26;
+    border-radius: 12px;
+    padding: .34rem;
+    min-width: 150px;
+    background: #1b191e;
+    box-shadow: 0 12px 30px #0006;
+  }
+  .dropdown a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-radius: 7px; padding: .45rem .85rem; color: var(--text); }
+  .dropdown a:hover { background: #ffffff0e; }
+  .dropdown a :global(svg) { color: var(--mint); }
+  .mobile, .mobile[open] summary :global(svg:first-child), .mobile:not([open]) summary :global(svg:last-child) { display: none; }
+  footer { border-top: 1px solid var(--line); }
+  footer nav { flex-wrap: wrap; row-gap: .4rem; }
+  footer .wrap { padding-block: 3rem; justify-content: space-between; gap: 1.35rem; flex-wrap: wrap; }
+  small { color: var(--muted); font-size: .84rem; }
+  @container viewport (max-width: 55rem) {
+    .bar { min-height: 68px; }
+    .desktop { display: none; }
+    .mobile, .mobile nav { display: block; }
+    .mobile summary { min-width: 44px; margin-right: -10px; }
+    .mobile nav { width: 100%; max-height: calc(100svh - 80px); overflow-y: auto; }
+    .utilities { gap: 1rem; }
+    .github { border: none; background: none; min-height: 44px; padding: 0 .35rem; }
+    .github :global(svg:first-child) { width: 21px; height: 21px; }
+    .github span, .github :global(svg:last-child) { display: none; }
+  }
+  @container viewport (max-width: 40.625rem) {
+    footer .wrap { flex-direction: column; align-items: flex-start; padding-block: 1.55rem; gap: .55rem; }
+    .utilities { gap: .65rem; }
+  }
+  @container viewport (max-width: 22.25rem) {
+    .utilities { gap: .22rem; }
+  }
+  @container viewport (max-width: 18rem) {
+    .bar { flex-wrap: wrap; padding-block: .3rem; }
+    .language { position: static; }
+    .utilities { margin-left: auto; }
+    .language .dropdown { width: 100%; }
+  }
+</style>

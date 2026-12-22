@@ -1,0 +1,62 @@
+---
+import Icon from './Icon.astro';
+interface Props { zh: boolean; docs: string }
+const { zh, docs } = Astro.props;
+const questions = zh ? [
+  ['Keplith 在 Agent 技术栈中处于哪一层？', '你的框架定义 Agent 怎样思考、调用工具和生成结果。Keplith 协调这些 Agent 在哪里运行、何时获得推理资源，以及最终把哪份结果交给调用方。'],
+  ['怎样判断瓶颈在计算节点还是模型端？', '沿一次任务分别看等待执行、调用模型和使用工具的时间。如果计算节点还有余量，模型请求却在限流，应该先检查模型配额和并发策略。'],
+  ['任务数据存放在哪里？', '你可以把控制服务、计算节点和数据库部署在自己的环境里。任务记录由自己的数据库保存，哪些数据会发送给外部模型或工具，取决于 Agent 的配置。'],
+] : [
+  ['Where does Keplith fit in my stack?', 'Your framework defines how each agent reasons, calls tools, and produces an answer. Keplith coordinates where agents run, when they get model capacity, and which result reaches the caller.'],
+  ['How can I tell where a request is slowing down?', 'Compare the time a run spends waiting for compute, calling a model, and using tools. If compute sits idle while model calls hit rate limits, check inference quotas and concurrency first.'],
+  ['Where does my data live?', 'Host the control service, compute, and database in your own environment. Your database stores run history. Your agents determine what data reaches external tools and model providers.'],
+];
+---
+<section id="faq" class="wrap">
+  <div>
+    <h2>{zh ? '常见问题' : 'Frequently asked questions'}</h2>
+    <a class="btn primary" href={docs}>{zh ? '快速开始' : 'Get started'} <Icon name="arrow" size={18}/></a>
+  </div>
+  <div>
+      {questions.map(([question, answer]) => (
+      <details>
+        <summary>{question} <Icon name="plus"/></summary>
+        <p>{answer}</p>
+      </details>
+    ))}
+  </div>
+</section>
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 36% 56%;
+    justify-content: space-between;
+    gap: 2.5rem;
+    padding-block: clamp(3.25rem, 7svh, 5rem);
+  }
+  h2 { max-width: 10em; }
+  a { margin-top: 2rem; }
+  details { border-bottom: 1px solid var(--line); }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: clamp(1rem, 1.37vw, 1.24rem);
+    font-weight: 520;
+    letter-spacing: -.014em;
+    padding: 1.15rem 0;
+  }
+  details:first-child summary { padding-top: .7rem; }
+  summary :global(svg) { color: var(--muted); transition: transform .25s; }
+  [open] summary :global(svg) { transform: rotate(45deg); }
+  summary:hover :global(svg), [open] summary :global(svg) { color: var(--mint); }
+  p { padding: 0 1.6rem 1.6rem 0; max-width: 64ch; }
+  @container viewport (max-width: 50rem) {
+    section { display: flex; flex-direction: column; gap: 1.25rem; padding-block:2.5rem; }
+    section > div:first-child { display: contents; }
+    h2 { max-width: unset; }
+    a { order: 1; align-self: start; margin: 0; }
+    summary { padding: 1rem 0; font-size:1rem; }
+  }
+</style>

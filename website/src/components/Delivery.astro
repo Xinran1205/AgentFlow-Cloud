@@ -1,0 +1,67 @@
+---
+import Icon from './Icon.astro';
+interface Props { zh:boolean; docs:string }
+const { zh, docs } = Astro.props;
+const steps = zh ? [
+  ['09:17:02','已受理升级报告任务','固定 Agent 版本并分配任务编号。'],
+  ['09:23:47','执行节点失联','执行授权到期。这项只读任务允许重新运行。'],
+  ['09:23:49','新的执行节点接手','沿用原任务编号，重新生成报告。旧节点的迟交结果无法覆盖新结果。'],
+  ['09:28:10','报告与来源已交付','发布第 2 次执行的报告及两份来源，按原编号随时取回。'],
+] : [
+  ['09:17:02','Upgrade report requested','Agent version pinned and run ID assigned.'],
+  ['09:23:47','Worker disconnected','The execution lease expired. This read-only task is safe to retry.'],
+  ['09:23:49','New worker took over','The new attempt runs under the same ID. A late result from the previous worker cannot overwrite it.'],
+  ['09:28:10','Report and sources delivered','Attempt 2 published the report with two sources. Retrieve both with the original run ID.'],
+];
+---
+<section class="wrap chapter split delivery" id="execution">
+  <div class="lead">
+    <h2>{zh?<>执行中断后，<wbr/>依然能追溯结果</>:'One run, even through failure.'}</h2>
+    <p>{zh ? '让允许重试的任务在节点失联后重新运行。沿用同一个任务编号，查看每次尝试，核对最终交付的报告与来源。'
+      : 'Retry eligible work when a machine goes offline. Trace every attempt and its final output under one run ID.'}</p>
+    <a class="inline-link" href={docs+'#handoff'}>{zh?'了解执行与恢复机制':'Explore run recovery'} <Icon name="arrow" size={18}/></a>
+  </div>
+  <div class="trace">
+    <div class="top"><span>{zh?'执行记录示例':'Sample run'} <code>#84F2</code></span><span><Icon name="tick" size={15}/>{zh?'已交付':'Delivered'}</span></div>
+    {steps.map(([time, label, details],i)=>(
+      <details open={i===3} name="attempt">
+        <summary><time>{time}</time><span>{label}</span><Icon name="chevron" size={16}/></summary>
+        <p>{details}</p>
+      </details>
+    ))}
+  </div>
+</section>
+<style>
+  .delivery { grid-template-columns:minmax(0, 51%) minmax(0,41%); }
+  .lead { grid-area:1/2; }
+  a { margin-top:1.7rem; }
+  .trace { --inset:7.4rem; padding:1.65rem 2rem; border:1px solid #ffffff24; border-radius:16px; background:linear-gradient(135deg,#19181a,#141314); }
+  .top,.top span,summary { display:flex; align-items:center; gap:.6rem; }
+  .top { flex-wrap:wrap; justify-content:space-between; padding-bottom:1.35rem; border-bottom:1px solid var(--line); margin-bottom:.5rem; }
+  .top code { color:var(--muted); }
+  .top span:last-child { color:var(--mint); font-size:.87rem; }
+  details { position:relative; margin-left:.25rem; }
+  details::before { content:''; position:absolute; left:0; top:0; bottom:0; width:1px; background:#47464c; }
+  details:first-of-type::before { top:1.75rem; }
+  details:last-of-type::before { height:1.75rem; }
+  summary { position:relative; min-height:3.5rem; font-size:.96rem; line-height:1.5; }
+  summary::before { content:''; position:absolute; left:-4px; top:calc(1.75rem - 4px); height:9px; width:9px; border-radius:50%; background:var(--blue); box-shadow:0 0 0 5px #181719; }
+  details:nth-of-type(2) summary::before { background:#ffc285; }
+  details:last-of-type summary::before { background:var(--mint); }
+  time { font:.82rem var(--mono); padding-left:1.4rem; color:var(--muted); min-width:calc(var(--inset) - .6rem); }
+  summary :global(svg) { margin-left:auto; color:var(--muted); }
+  summary:hover { color:var(--mint); }
+  details[open] :global(svg) { transform:rotate(180deg); }
+  details p { margin-left:var(--inset); font-size:.9rem; padding-bottom:1.1rem; }
+  @container viewport (max-width:55rem) {
+    .delivery { grid-template-columns:minmax(0,1fr); }
+    .lead { grid-area:auto; }
+  }
+  @container viewport (max-width:38rem) {
+    .trace { padding:1.2rem; --inset:1.35rem; font-size:.87rem; }
+    summary { display:grid; grid-template-columns:1fr auto; gap:.25rem; padding:.65rem 0 .65rem var(--inset); }
+    time { padding-left:0; font-size:.74rem; }
+    summary :global(svg) { grid-area:1/2/3/3; }
+    .top { padding-bottom:1rem; }
+  }
+</style>

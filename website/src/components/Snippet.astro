@@ -1,0 +1,76 @@
+---
+import { Code } from 'astro:components';
+import Icon from './Icon.astro';
+interface Props { zh: boolean; code: string; label: string; lang?: 'bash' | 'powershell' }
+const { zh, code, label, lang = 'powershell' } = Astro.props;
+---
+<div class="snippet">
+  <div class="caption">
+    <span><Icon name="terminal" size={17}/>{label}</span>
+    <span class="notice" role="status"></span>
+    <button type="button" hidden aria-label={zh ? '复制代码' : 'Copy code'}
+      data-success={zh ? '已复制' : 'Copied'} data-error={zh ? '请手动复制' : 'Select and copy manually'}>
+      <Icon name="copy" size={17}/><Icon name="tick" size={18}/>
+    </button>
+  </div>
+  <div translate="no">
+    <Code code={code} lang={lang} theme="github-dark" tabindex="0" aria-label={label} />
+  </div>
+</div>
+<script>
+  for (const block of document.querySelectorAll('.snippet')) {
+    const copy = block.querySelector('button')!;
+    const notice = block.querySelector('.notice')!;
+    const code = block.querySelector('pre')!;
+    let timer: number;
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      clearTimeout(timer);
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        copy.dataset.copied = '';
+        notice.textContent = copy.dataset.success!;
+      } catch {
+        const selection = window.getSelection();
+        selection?.selectAllChildren(code);
+        notice.textContent = copy.dataset.error!;
+      }
+      timer = window.setTimeout(() => {
+        delete copy.dataset.copied;
+        notice.textContent = '';
+      }, 2200);
+    });
+  }
+</script>
+<style>
+  .snippet { border: 1px solid #ffffff24; background: #141318; border-radius: 12px; overflow: hidden; }
+  .caption, span, button { display: flex; align-items: center; }
+  .caption {
+    color: var(--soft);
+    background: #ffffff04;
+    border-bottom: 1px solid var(--line);
+    padding: .2rem .6rem .2rem 1.32rem;
+    min-height: 52px;
+    font: .84rem var(--mono);
+  }
+  span { gap: .7rem; }
+  .notice { margin-left: auto; font-size: .75rem; color: var(--mint); }
+  button { justify-content: center; width: 44px; height: 44px; border-radius: 7px; color: var(--muted); }
+  button:hover { color: var(--text); }
+  button:focus-visible, .snippet :global(pre:focus-visible) { outline-offset: -4px; }
+  button[data-copied] { color: var(--mint); }
+  button:not([data-copied]) :global(svg:last-child), button[data-copied] :global(svg:first-child) { display: none; }
+  .snippet :global(pre) {
+    background: transparent !important;
+    overflow: auto;
+    padding: 1.6rem;
+    font-size: clamp(.82rem, 1.05vw, .96rem);
+    line-height: 1.9;
+    tab-size: 2;
+  }
+  @media(max-width: 650px) {
+    .caption { padding-left: .9rem; font-size: .75rem; }
+    .snippet :global(pre) { font-size: .78rem; padding: 1rem; }
+    .notice { max-width: 41%; }
+  }
+</style>

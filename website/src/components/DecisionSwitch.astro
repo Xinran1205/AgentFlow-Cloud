@@ -1,0 +1,52 @@
+---
+interface Props { label: string; names: string[]; current?: number; followScroll?: boolean }
+const { label, names, current = 0, followScroll } = Astro.props;
+---
+<div class="switch" role="group" aria-label={label} data-follow={followScroll} hidden>
+  {names.map((name, i) => <button type="button" aria-pressed={i === current}>{name}</button>)}
+</div>
+<script>
+  for (const picker of document.querySelectorAll<HTMLElement>('.switch')) {
+    const section = picker.closest('section')!;
+    const buttons = picker.querySelectorAll('button');
+    const variants = section.querySelectorAll<HTMLElement>('[data-variant]');
+    picker.hidden = false;
+    function select(index: number) {
+      if (section.dataset.view === String(index)) return;
+      buttons.forEach((item, i) => item.setAttribute('aria-pressed', String(i === index)));
+      variants.forEach(variant => { variant.hidden = variant.dataset.variant !== String(index); });
+      section.dataset.view = String(index);
+    }
+    // Scroll previews the comparison once the chart is in view. A manual selection
+    // always takes precedence, even when the browser scrolls to focus a button.
+    const follow = new AbortController();
+    if (picker.hasAttribute('data-follow')) {
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const figure = section.querySelector('figure')!;
+      const update = () => {
+        if (reduced.matches) return select(1);
+        const top = figure.getBoundingClientRect().top;
+        if (top < innerHeight * .54) select(1);
+        if (top > innerHeight * .65) select(0);
+      };
+      const options = { signal:follow.signal, passive:true };
+      window.addEventListener('scroll', update, options);
+      window.addEventListener('resize', update, options);
+      reduced.addEventListener('change', update, options);
+      update();
+    }
+    buttons.forEach((button, index) => button.addEventListener('click', () => {
+      follow.abort();
+      select(index);
+    }));
+  }
+</script>
+<style>
+  .switch { display:inline-flex; gap:3px; border-radius:10px; border:1px solid var(--line); padding:4px; background:#0e0d1199; max-width:100%; }
+  button { flex:1 1 auto; color:var(--muted); padding:.55rem 1.1rem; border-radius:6px; min-height:40px; font-size:.91rem; font-weight:520; }
+  button[aria-pressed=true] { background:#302f37; color:var(--text); box-shadow:0 1px 3px #0006, inset 0 0 0 1px #ffffff0a; }
+  button:hover { color:white; }
+  @container viewport (max-width:35rem) {
+    button { font-size:.82rem; padding-inline:.74rem; min-height:44px; }
+  }
+</style>

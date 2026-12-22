@@ -1,0 +1,122 @@
+---
+import Icon from './Icon.astro';
+import { cells } from '../illustration/field';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const states = [
+  ['waiting', zh ? '排队中' : 'Queued', zh ? '等待匹配的 Worker' : 'Waiting for a matching worker'],
+  ['running', zh ? '执行中' : 'Running', zh ? '已由 Worker 领取' : 'Claimed by a worker'],
+  ['completed', zh ? '已完成' : 'Completed', zh ? '已交付结果' : 'Results delivered'],
+].map(([phase, label, note]) => {
+  const count = cells.filter(cell => cell.phase === phase).length;
+  return { phase, label, summary: zh ? `模拟 · ${count} 个任务 · ${note}` : `Example · ${count} runs · ${note}` };
+});
+const caption = zh
+  ? '任务状态示意图，每个方块代表一次 Run。'
+  : 'Illustration of a sample batch. Each block represents one agent run.';
+---
+<figure>
+  <div class="scene">
+    <img src="/field.svg" fetchpriority="high" alt={caption} width="740" height="448" />
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <figcaption>
+    {states.map(({ phase, label, summary }) =>
+      <button disabled type="button" aria-pressed="false" data-phase={phase} data-summary={summary}>{label}</button>
+    )}
+    <button class="playback" hidden type="button" data-pause={zh ? '暂停动画' : 'Pause animation'} data-resume={zh ? '播放动画' : 'Play animation'}>
+      <Icon name="pause" size={17}/><Icon name="play" size={17}/>
+    </button>
+    <output></output>
+  </figcaption>
+</figure>
+<script>
+  import { animate } from '../illustration/draw';
+  const canvas = document.querySelector('figure canvas');
+  const toggle = document.querySelector('figure button[data-pause]');
+  if (canvas instanceof HTMLCanvasElement && toggle instanceof HTMLButtonElement) animate(canvas, toggle);
+</script>
+<style>
+  figure {
+    width: 103%;
+    position: relative;
+    isolation: isolate;
+    margin-top: .7rem;
+  }
+  .scene { position: relative; aspect-ratio: 740 / 448; }
+  .scene::before, .scene::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+  }
+  .scene::before {
+    inset: -55% -43% -61% -46%;
+    background:
+      radial-gradient(ellipse 35% 27% at 47% 61%, #3a26898c, transparent 88%),
+      radial-gradient(ellipse 47% 49% at 54% 53%, #281b43 0%, #201731b0 48%, transparent);
+  }
+  .scene::after {
+    inset: -22% -30% -30% -26%;
+    background-size: 58px 28.2px;
+    background-image:
+      linear-gradient(25.92deg, transparent 49%, #a98eff29 50%, transparent 51%),
+      linear-gradient(-25.92deg, transparent 49%, #a98eff29 50%, transparent 51%);
+    mask-image: radial-gradient(ellipse 50% 47%, black 20%, transparent 95%);
+  }
+  canvas, img { display: block; width: 100%; height: 100%; }
+  canvas { position: absolute; inset: 0; opacity: 0; }
+  canvas[data-ready] { opacity: 1; }
+  .scene:has([data-ready]) img { opacity: 0; }
+  figcaption {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(1.2rem, 2.15vw, 2.2rem);
+    color: var(--soft);
+    font-size: .83rem;
+    font-weight: 465;
+    margin-top: 1.4rem;
+    min-height: 44px;
+  }
+  [data-phase] { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+  [data-phase]:disabled { cursor: default; opacity: 1; }
+  [data-phase]:enabled:hover, [aria-pressed=true] { color: #fff; }
+  [aria-pressed=true] { text-decoration: underline var(--dot) 2px; text-underline-offset: 5px; }
+  [data-phase]:enabled:hover::before { box-shadow: 0 0 12px var(--dot); }
+  [data-phase]::before {
+    content: '';
+    width: .57rem;
+    height: .57rem;
+    border-radius: 2px;
+    background: var(--dot);
+    box-shadow: 0 0 9px color-mix(in srgb, var(--dot) 20%, transparent);
+  }
+  [data-phase=waiting] { --dot: #ac72f8; }
+  [data-phase=running] { --dot: #23b8ff; }
+  [data-phase=completed] { --dot: #36eaa2; }
+  output { position: absolute; top: calc(100% + .3rem); font-size: .8rem; text-align: center; color: var(--muted); }
+  .playback { width: 44px; height: 44px; display: grid; place-items: center; position: relative; border-radius: 50%; }
+  .playback::before { content: ''; position: absolute; inset: 6px; border: 1px solid #ffffff40; border-radius: 50%; }
+  .playback:hover::before { background: #ffffff12; border-color: #ffffff80; }
+  [data-paused=true] :global(svg:first-child), [data-paused=false] :global(svg:last-child) { display: none; }
+  @container viewport (max-width: 50rem) {
+    figure { width: 100%; margin: 0 auto; max-width: 560px; }
+    figcaption { margin-top: .85rem; font-size: clamp(.68rem, 3vw, .83rem); gap: clamp(.66rem, 4vw, 1.5rem); }
+    [data-phase] { gap: .4rem; }
+    [data-phase]::before { width: .49rem; height: .49rem; }
+    .playback { margin-inline: -.45rem; }
+    output { font-size: .73rem; }
+    .scene::after { background-size: 42px 20.4px; }
+  }
+  @media(max-width: 355px) {
+    figcaption { gap: .6rem; }
+    [data-phase] { gap: .27rem; }
+  }
+  @container viewport (max-width: 19rem) {
+    figcaption { row-gap: 0; }
+    output { position: static; width: 100%; }
+  }
+</style>

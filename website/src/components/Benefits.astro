@@ -1,0 +1,69 @@
+---
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+---
+<section class="wrap benefits" aria-label={zh ? '核心能力' : 'Capabilities'}>
+  <article>
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="m4 27 16 8 16-8-16-8Z" fill="currentColor" fill-opacity=".08"/>
+      <path d="m4 20 16 8 16-8-16-8Z" fill="#231833"/>
+      <path d="m4 13 16 8 16-8-16-8Z" fill="#392652"/>
+      <path d="M12 9l16 8m-16 0 16-8" opacity=".7"/>
+    </svg>
+    <h2>{zh ? '智能调度' : 'Intelligent scheduling'}</h2>
+    <p>{zh ? '找出阻塞后续工作的那一步，优先为它分配模型资源。' : 'Give scarce model capacity to the calls that unblock the most urgent work.'}</p>
+  </article>
+  <article>
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M11 13V9l9-5 9 5v4M11 27v4l9 5 9-5v-4" stroke-dasharray="3 3"/>
+      <path d="m3 16 8-4 8 4v9l-8 4-8-4Zm18-1 8-4 8 4v9l-8 4-8-4Z" fill="currentColor" fill-opacity=".12"/>
+      <path d="m3 16 8 4 8-4m-8 4v9m10-14 8 4 8-4m-8 4v9"/>
+    </svg>
+    <h2>{zh ? '推理优化' : 'Inference optimization'}</h2>
+    <p>{zh ? '比较实例负载与可复用的上下文，减少排队与重复计算。' : 'Balance queue time and cache reuse when routing requests across replicas.'}</p>
+  </article>
+  <article>
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="m20 3 15 8.5v17L20 37 5 28.5v-17Z" fill="currentColor" fill-opacity=".08"/>
+      <path d="m5 11.5 15 8.4 15-8.4L20 3Z" fill="currentColor" fill-opacity=".16"/>
+      <path d="M20 20v17m4-13 2.8 1.8 4.9-8.1"/>
+    </svg>
+    <h2>{zh ? '可靠执行' : 'Resilient execution'}</h2>
+    <p>{zh ? '在节点中断后恢复可重试的任务，保留每次尝试与最终交付记录。' : 'Recover interrupted work and trace the delivered result back to the attempt that produced it.'}</p>
+  </article>
+</section>
+<style>
+  .benefits {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr 1fr;
+    border-block: 1px solid var(--line);
+    padding-block: clamp(2.4rem, 3.4vw, 3.3rem);
+  }
+  article { padding-inline: 3.3vw; }
+  article + article { border-left: 1px solid var(--line); }
+  article:first-child { padding-left: 0; }
+  article:last-child { padding-right: 0; }
+  svg {
+    width: 40px;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    color: var(--violet);
+  }
+  article:nth-child(2) svg { color: var(--blue); }
+  article:last-child svg { color: var(--mint); }
+  h2 { font-size: clamp(1.15rem, 1.55vw, 1.5rem); margin: 1.25rem 0 .72rem; letter-spacing: -.025em; }
+  p { font-size: clamp(.94rem, 1.12vw, 1.04rem); }
+  @container viewport (max-width: 50rem) {
+    .benefits { grid-template-columns:repeat(3, minmax(0,1fr)); padding-block:1.25rem; }
+    article { text-align:center; padding:0 .25rem; }
+    h2 { margin:.55rem 0 0; font-size:clamp(.75rem,2.9vw,1rem); line-height:1.35; }
+    p { display:none; }
+    svg { width:26px; }
+  }
+  @container viewport (max-width:30rem) {
+    .benefits { display:none; }
+  }
+</style>

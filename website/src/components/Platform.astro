@@ -1,0 +1,146 @@
+---
+import { deadline, reviewSchedule } from '../illustration/decisions';
+import DecisionSwitch from './DecisionSwitch.astro';
+import Icon from './Icon.astro';
+interface Props { zh: boolean }
+const { zh } = Astro.props;
+const schedules = [reviewSchedule(false), reviewSchedule(true)];
+const labels = zh ? ['到达顺序', 'Keplith 调度'] : ['Arrival order', 'Keplith'];
+const jobs = zh ? ['审查 A','审查 B'] : ['Review A','Review B'];
+const rationale = zh
+  ? 'A 的检查与模型分析可以并行，检查要到第 12 秒才结束。B 必须先拿到模型结果，才能开始 8 秒的测试。先处理 B，A 仍在第 12 秒完成，B 则从第 20 秒提前到第 14 秒。'
+  : 'Review A runs checks in parallel until 12s. Review B needs the model output before its eight seconds of tests can start. Giving B the first slot keeps A at 12s and moves B from 20s to 14s.';
+const position = (a: number, b: number, size: number) =>
+  '--arrival:'+100*a/size+'%;--smart:'+100*b/size+'%;width:'+size*5+'%';
+---
+<section class="wrap chapter scheduling" id="how-it-works" data-view="1" aria-labelledby="scheduling-title">
+  <div class="lead">
+    <div>
+      <h2 id="scheduling-title">{zh ? <>让更多关键任务<wbr/>按时交付</> : 'Deliver more work on time.'}</h2>
+      <p>{zh ? '两项代码审查，一个推理名额，同样的 15 秒期限。Keplith 根据后续步骤的依赖，决定谁先调用模型。'
+        : 'Two reviews. One model slot. Both due in 15 seconds. Keplith checks what each call unlocks before choosing which goes first.'}</p>
+    </div>
+    <DecisionSwitch label={zh ? '对比调度顺序' : 'Compare schedules'} names={labels} current={1} followScroll/>
+  </div>
+  <figure class="timeline">
+    <figcaption>
+      <span>{zh ? '调度模拟' : 'Schedule simulation'}</span>
+      <div role="status" aria-atomic="true">
+        {schedules.map(({onTime},i)=><strong data-variant={i} hidden={i!==1}>{onTime} / 2 {zh ? '按时交付' : 'on time'}</strong>)}
+      </div>
+    </figcaption>
+    <div class="grid" aria-hidden="true">
+      <div></div>
+      <div class="axis">
+        {[0,5,10,15,20].map(s=><span class:list={{deadline:s===deadline}} style={'left:'+s*5+'%'}>
+          {s===deadline && <span>{zh?'期限 ':'Due '}</span>}{s}s</span>)}
+      </div>
+      <div></div>
+      {jobs.map((job, i)=>{
+        const a = schedules[0].runs[i], b = schedules[1].runs[i];
+        return <>
+          <div class="job">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="6" cy="5" r="2.6"/><circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="19" r="2.6"/>
+              <path d="M6 8v8M18 16v-5a6 6 0 0 0-6-6m3-3-3 3 3 3"/>
+            </svg>{job}
+          </div>
+          <div class={'track track-'+i}>
+            <div class="bar model" style={position(a.modelStart,b.modelStart,a.model)}>{zh?'模型':'Model'}</div>
+            <div class="bar checks" style={position(a.checkStart,b.checkStart,a.check)}>{zh?'测试':'Tests'}</div>
+          </div>
+          {schedules.map(({runs},j)=>
+            <div class:list={['finish',{late:runs[i].finish>deadline}]} data-variant={j} hidden={j!==1}>
+              {runs[i].finish<=deadline ? <Icon name="tick" size={16}/> : <Icon name="close" size={16}/>}
+              {runs[i].finish}s
+            </div>
+          )}
+        </>;
+      })}
+    </div>
+    <div class="caption" role="status" aria-atomic="true">
+      {schedules.map(({runs},i) => <p data-variant={i} hidden={i!==1}>
+        <span>{zh ? '审查 A 用时 '+runs[0].finish+' 秒，审查 B 用时 '+runs[1].finish+' 秒。' :
+          'Review A takes '+runs[0].finish+'s. Review B takes '+runs[1].finish+'s.'}</span>{!zh && ' '}
+        {i===1 ? (zh?'两项都在期限内交付。':'Both meet the deadline.') : (zh?'B 超时 5 秒。':'B misses the deadline by 5s.')}
+      </p>)}
+      <details>
+        <summary>{zh ? '为什么优先执行 B？' : 'Why give B the first slot?'} <Icon name="chevron" size={15}/></summary>
+        <p>{rationale}</p>
+      </details>
+    </div>
+  </figure>
+</section>
+<style>
+  .scheduling { border-block:1px solid var(--line); padding-block:var(--section-pad); }
+  .lead { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:1.5rem; }
+  .lead > div:first-child { width:min(100%,49rem); }
+  .lead p { max-width:42rem; }
+  .timeline {
+    margin-top:2.75rem; background:linear-gradient(125deg,#19171e80,transparent 75%),#131114;
+    border-radius:16px; border:1px solid #ffffff22; padding:1.6rem 2.5rem .3rem;
+  }
+  figcaption,.job,.finish,.caption,summary { display:flex; align-items:center; }
+  figcaption { justify-content:space-between; color:var(--muted); font-size:.93rem; }
+  figcaption strong { font:500 .95rem var(--mono); color:var(--mint); }
+  [data-view='0'] strong { color:#ffbb85; }
+  .grid { display:grid; grid-template-columns:minmax(125px,14%) 1fr minmax(85px,10%); margin:2rem 0 1.5rem; }
+  .axis { position:relative; height:2rem; }
+  .axis > span { position:absolute; transform:translateX(-50%); white-space:nowrap; color:var(--muted); font: .8rem var(--mono); }
+  .axis .deadline { color:#e3dbf5; }
+  .job { font-size:.99rem; font-weight:500; gap:.7rem; }
+  .job svg { color:var(--muted); }
+  .track {
+    position:relative; display:grid; gap:.45rem; padding-block:1.24rem;
+    background:repeating-linear-gradient(to right,#ffffff16 0 1px,transparent 1px 5%);
+    border-right:1px solid #ffffff20;
+  }
+  .track::after { content:''; position:absolute; left:75%; top:0; height:100%; border-right:1px dashed #f6f2ffb8; }
+  .bar {
+    position:relative; overflow:hidden; display:flex; align-items:center; padding-left:.9rem;
+    font-size:.85rem; font-weight:530; border-radius:5px; height:2.35rem;
+    color:#d3edff; background:linear-gradient(95deg,#143469,#1661a3);
+    border:1px solid #439cf8aa; box-shadow:inset 3px 0 #56caff;
+    transform:translateX(var(--smart)); transition:transform .62s cubic-bezier(.2,.72,.18,1);
+  }
+  .checks { color:#f0e8ff; border-color:#ae88fb88; background:repeating-linear-gradient(115deg,#dcbfff0a 0 2px,transparent 2px 6px),linear-gradient(95deg,#342352,#563886); box-shadow:inset 3px 0 #bc92ff; }
+  [data-view="0"] .bar { transform:translateX(var(--arrival)); }
+  .finish { justify-content:flex-end; gap:.45rem; color:var(--mint); font:500 1rem var(--mono); }
+  .late { color:#ffbb85; }
+  .caption { flex-wrap:wrap; gap:.45rem 1.5rem; justify-content:space-between; border-top:1px solid var(--line); min-height:4.7rem; padding-block:.92rem; }
+  .caption p,summary { font-size:.94rem; }
+  summary { color:var(--text); gap:.5rem; min-height:40px; }
+  summary:hover { color:var(--mint); }
+  details[open] { flex-basis:100%; }
+  details[open] :global(svg) { transform:rotate(180deg); }
+  @container viewport (max-width:50rem) {
+    .timeline { margin-top:1.5rem; padding:1.1rem 1rem .3rem; }
+    .grid { grid-template-columns:1fr 1fr; margin:1.6rem .6rem; }
+    .grid > div:empty { display:none; }
+    .track,.axis { grid-column:span 2; }
+    .track { padding-block:.6rem; }
+    .track-0 { grid-row:3; margin-bottom:1.2rem; }
+    .track-1 { grid-row:5; }
+    .axis > span { font-size:.68rem; }
+    .job,.finish { font-size:.85rem; }
+    .bar { height:1.72rem; font-size:.74rem; padding-inline:.48rem; }
+    figcaption,figcaption strong { font-size:.8rem; }
+    .caption p,summary { font-size:.88rem; }
+    .lead { gap:1rem; }
+    .grid { margin-block:1rem; }
+  }
+  @container viewport (max-width:24rem) {
+    .axis .deadline span { display:none; }
+    .grid { margin-inline:.35rem; }
+    .timeline { padding-inline:.75rem; }
+    .bar { padding-left:.28rem; font-size:.68rem; }
+    .job svg { display:none; }
+  }
+  @container viewport (max-width:18rem) {
+    .bar { font-size:0; }
+    .axis > span:nth-child(2),.axis > span:nth-child(3) { display:none; }
+    .job, .finish { font-size:.7rem; }
+    figcaption { flex-wrap:wrap; }
+    .timeline { padding-inline:.4rem; }
+  }
+</style>

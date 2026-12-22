@@ -1,0 +1,78 @@
+---
+import Snippet from './Snippet.astro';
+import Icon from './Icon.astro';
+interface Props { zh: boolean; docs: string }
+const { zh, docs } = Astro.props;
+const examples = [
+  { name: zh ? '实时对话' : 'Live chat', agent: 'support', version: '3', input: 'Explain invoice INV-0248', key: 'support-0248' },
+  { name: zh ? '代码审查' : 'Code review', agent: 'review', version: '7', input: 'Check PR 812 for breaking changes', key: 'pr-812-b6a2' },
+  { name: zh ? '文档索引' : 'Indexing', agent: 'indexer', version: '2', input: 'Index the v4 API reference', key: 'docs-v4' },
+];
+const submit = ({agent, version, input, key}: typeof examples[number]) => [
+  'curl "$API/runs" \\',
+  '  -H "Authorization: Bearer $AF_CLIENT_KEY" \\',
+  '  -H "Content-Type: application/json" \\',
+  `  -H "Idempotency-Key: ${key}" \\`,
+  "  -d '" + JSON.stringify({ agent, version, input }, null, 2).replaceAll('\n', '\n  ') + "'",
+].join('\n');
+---
+<section id="developers" class="wrap">
+  <div class="info">
+    <h2>{zh ? '保留你的技术栈' : 'Your agents. Your stack.'}</h2>
+    <p>{zh
+      ? '沿用现有的框架、模型和工具。用同一套接口发起实时对话、审查代码变更，或重建整个知识库的索引。'
+      : 'Keep your frameworks and tools. Call your chat, review, and indexing agents through one API.'}</p>
+    <a class="inline-link" href={docs + '#api'}>{zh ? '查看 API 指南' : 'Read the API guide'}<Icon name="arrow" size={18}/></a>
+  </div>
+  <div class="examples">
+    <div class="picker" role="group" aria-label={zh ? '选择调用示例' : 'Request examples'} hidden>
+      {examples.map(({name}, i) => <button type="button" aria-pressed={i === 0}>{name}</button>)}
+    </div>
+    {examples.map((example, i) => (
+      <div class="example" hidden={i !== 0}>
+        <Snippet {zh} code={submit(example)} label="POST /runs · cURL" lang="bash"/>
+      </div>
+    ))}
+    <p class="note">{zh ? '示例使用已注册的业务 Agent。调用时请换成你的 Agent 名称和版本。' : 'Use the name and version of an agent registered in your environment.'}</p>
+  </div>
+</section>
+<script>
+  const picker = document.querySelector<HTMLElement>('.picker')!;
+  const panels = document.querySelectorAll<HTMLElement>('.example');
+  const choices = picker.querySelectorAll('button');
+  picker.hidden = false;
+  choices.forEach((choice, index) => choice.addEventListener('click', () => {
+    choices.forEach((option,i) => {
+      option.setAttribute('aria-pressed', String(i === index));
+      panels[i].hidden = i !== index;
+    });
+  }));
+</script>
+<style>
+  section {
+    padding-block: clamp(3.75rem, 8svh, 6rem);
+    display: grid;
+    grid-template-columns: 39% minmax(0, 52%);
+    justify-content: space-between;
+    align-items: center;
+    border-block: 1px solid var(--line);
+  }
+  .info { max-width: 30rem; }
+  p { margin-top: 1.2rem; font-size: clamp(1rem, 1.3vw, 1.15rem); overflow-wrap: anywhere; }
+  .note { font-size: .84rem; margin-top: .8rem; }
+  .picker { display: flex; flex-wrap: wrap; gap: .25rem .7rem; margin-bottom: .8rem; }
+  .picker button { color: var(--muted); font-size: .91rem; font-weight: 520; padding: .6rem .8rem; border-radius: 6px; min-height: 44px; }
+  .picker button:hover { color: var(--text); }
+  .picker [aria-pressed=true] { color: var(--text); background: #ffffff10; }
+  .picker [aria-pressed=true]::before {
+    content: ''; display: inline-block; background: var(--mint); width: .4rem; height: .4rem; margin-right: .55rem; border-radius: 50%; vertical-align: .12em;
+  }
+  @container viewport (max-width: 32rem) {
+    .picker { gap: .22rem; }
+    .picker button { font-size: .82rem; padding-inline: .48rem; }
+  }
+  a { margin-top: 1.7rem; }
+  @container viewport (max-width: 50rem) {
+    section { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-block:3rem; }
+  }
+</style>
