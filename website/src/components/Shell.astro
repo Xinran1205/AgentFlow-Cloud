@@ -2,15 +2,16 @@
 import Brand from './Brand.astro';
 import Icon from './Icon.astro';
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
-import { links, repo, type Language } from '../site';
+import { links, logo, repo, type Language } from '../site';
 import '../styles/base.css';
 
 interface Props { lang: Language; title: string; description: string; guide?: boolean }
 const { lang, title, description, guide = false } = Astro.props;
 const zh = lang === 'zh-CN';
 const { home, docs, flow, dev } = links(lang);
-const enPath = guide ? '/docs/' : '/';
-const zhPath = '/zh' + enPath;
+const currentPage = guide ? 'docs' : 'home';
+const enPath = links('en')[currentPage];
+const zhPath = links('zh-CN')[currentPage];
 const nav = [
   { url: home, label: zh ? '产品概览' : 'Overview' },
   { url: flow, label: zh ? '智能调度' : 'Scheduling' },
@@ -32,7 +33,7 @@ const menuLabel = zh ? '主导航' : 'Navigation';
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Keplith" />
     <meta property="og:locale" content={zh ? 'zh_CN' : 'en_US'} />
-    <link rel="icon" type="image/svg+xml" href="/keplith.svg" />
+    <link rel="icon" type="image/svg+xml" href={logo} />
     <link rel="preload" as="font" href={geist} type="font/woff2" crossorigin />
     <link rel="alternate" hreflang="en" href={enPath} />
     <link rel="alternate" hreflang="zh-CN" href={zhPath} />

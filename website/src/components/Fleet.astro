@@ -1,5 +1,6 @@
 ---
 import { cluster } from '../illustration/fleet';
+import { base } from '../site';
 interface Props { zh: boolean }
 const { zh } = Astro.props;
 const names = zh ? ['深度研究', '代码审查', '客户支持'] : ['Research', 'Code review', 'Support'];
@@ -36,7 +37,7 @@ const groups = names.map((name, i) => ({ name, ...cluster(i) }));
         </svg>
         {groups.map(({ name }, i) => (
           <button type="button" disabled aria-pressed={i === 1} data-group={i}>
-            <img src={'/fleet/'+i+'.svg'} loading="lazy" width="640" height="445" alt="" />
+            <img src={base + 'fleet/' + i + '.svg'} loading="lazy" width="640" height="445" alt="" />
             <span>{name}</span>
           </button>
         ))}

@@ -1,6 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import { cells } from '../illustration/field';
+import { base } from '../site';
 interface Props { zh: boolean }
 const { zh } = Astro.props;
 const states = [
@@ -17,7 +18,7 @@ const caption = zh
 ---
 <figure>
   <div class="scene">
-    <img src="/field.svg" fetchpriority="high" alt={caption} width="740" height="448" />
+    <img src={base + 'field.svg'} fetchpriority="high" alt={caption} width="740" height="448" />
     <canvas aria-hidden="true"></canvas>
   </div>
   <figcaption>

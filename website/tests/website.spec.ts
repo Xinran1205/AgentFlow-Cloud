@@ -5,7 +5,7 @@ import { chooseReplica, replay, reviewSchedule } from '../src/illustration/decis
 import { cluster } from '../src/illustration/fleet';
 
 test('英文默认，语言可切换，指南保留页面和语言', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const menu = page.locator('.language summary');
   await menu.focus();
@@ -37,7 +37,7 @@ test('模拟状态计数与绘制边界', () => {
 });
 
 test('可暂停、聚焦任务状态，离屏停止，返回不取消暂停', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   const canvas = page.locator('canvas[data-ready]');
   const frame = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
   const pause = page.getByRole('button', { name: 'Pause animation' });
@@ -89,7 +89,7 @@ test('缓存命中和拥堵时的选择不同，队列清空且回放没有丢�
 });
 
 test('桌面中英文首页约六至七屏，移动端允许按内容延展', async ({page}) => {
-  for (const url of ['/', '/zh/']) {
+  for (const url of ['./', './zh/']) {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     for (const [width,height] of [[1440,900],[1280,800],[1366,768],[1920,1080],[390,844]]) {
@@ -104,7 +104,7 @@ test('桌面中英文首页约六至七屏，移动端允许按内容延展', as
 for (const width of [390, 1440]) {
   test('集群状态与负载一致，调度对比支持反向滚动和手选 ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.locator('h1')).toContainText('The control plane');
     await expect(page.locator('body')).not.toContainText(/Developer preview|Worker A|A thousand agents/);
     const fleet = page.locator('#fleet');
@@ -139,7 +139,7 @@ for (const width of [390, 1440]) {
 
   test('路由选择、策略推演与执行记录可独立操作 ' + width, async ({page}) => {
     await page.setViewportSize({width,height:850});
-    await page.goto('/zh/#inference');
+    await page.goto('./zh/#inference');
     const gpu = page.locator('#inference');
     await expect(gpu.locator('.selected:visible')).toContainText('GPU 01');
     await gpu.locator('button').last().click();
@@ -160,7 +160,7 @@ for (const width of [390, 1440]) {
 
   test('滚动回看和重载保持任务交接步骤 ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto('/docs/#handoff');
+    await page.goto('./docs/#handoff');
     const story = page.locator('#handoff');
     const readout = story.locator('.line:visible');
     await expect(story.locator('figure')).toBeInViewport({ ratio: .8 });
@@ -188,9 +188,9 @@ test('移动菜单、同页链接、复制与常见问题', async ({ page }) => 
       async writeText(text: string) { document.body.dataset.clip = text; },
     } });
   });
-  await page.goto('/');
+  await page.goto('./');
   await page.locator('.mobile summary').click();
-  await page.locator('.mobile a[href="/#developers"]').click();
+  await page.locator('.mobile a[href$="/#developers"]').click();
   await expect(page.locator('.mobile nav')).toBeHidden();
   const copy = page.getByRole('button', { name: 'Copy code' });
   await expect(copy).toBeInViewport();
@@ -217,7 +217,7 @@ test('减弱动态效果，画布不可用与脚本禁用', async ({ browser }) 
       Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null });
     });
     const page = await context.newPage();
-    await page.goto('/zh/');
+    await page.goto('./zh/');
     await expect(page.locator('.playback')).toBeHidden();
     if (mode !== 'reduce') await expect(page.locator('.scene img')).toHaveCSS('opacity', '1');
     await expect(page.locator('body')).not.toContainText(/开发者预览|Worker A/);
@@ -249,11 +249,16 @@ test('减弱动态效果，画布不可用与脚本禁用', async ({ browser }) 
 });
 
 for (const path of ['/', '/zh/', '/docs/', '/zh/docs/']) {
-  test('页面可达、无横向溢出和可检测的无障碍错误 ' + path, async ({ page, request }) => {
+  test('页面可达、无横向溢出和可检测的无障碍错误 ' + path, async ({ page, request, baseURL }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(path);
+    await page.goto('.' + path);
     await page.evaluate(() => document.fonts.ready);
+    const root = new URL(baseURL!).pathname;
+    const outside = await page.locator('[href^="/"], [src^="/"]').evaluateAll((elements, prefix) =>
+      elements.map(el => el.getAttribute('href') ?? el.getAttribute('src')!)
+        .filter(url => !url.startsWith(prefix)), root);
+    expect(outside).toEqual([]);
     const urls = await page.locator('a[href^="/"]').evaluateAll(links => [...new Set(links.map(a => (a as HTMLAnchorElement).href))]);
     for (const url of urls) {
       const response = await request.get(url);

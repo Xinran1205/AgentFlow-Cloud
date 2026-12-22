@@ -1,6 +1,6 @@
 # Keplith 官网
 
-[英文首页](https://keplith.vercel.app/) · [简体中文](https://keplith.vercel.app/zh/) · [推理路由演示](https://keplith.vercel.app/#inference) · [中文入门指南](https://keplith.vercel.app/zh/docs/)
+[英文首页](https://xinran1205.github.io/AgentFlow-Cloud/) · [简体中文](https://xinran1205.github.io/AgentFlow-Cloud/zh/) · [推理路由演示](https://xinran1205.github.io/AgentFlow-Cloud/#inference) · [中文入门指南](https://xinran1205.github.io/AgentFlow-Cloud/zh/docs/)
 
 ## 本机运行
 
@@ -20,15 +20,22 @@ npm test --prefix website
 npm run preview --prefix website
 ```
 
-静态文件输出到 `website/dist/`，使用支持目录索引的静态服务器从站点根路径提供。切勿把仓库根目录作为站点发布。
+静态文件输出到 `website/dist/`。本地默认从根路径提供，GitHub Pages 使用仓库子路径。切勿把仓库根目录作为站点发布。
 
 测试使用本机安装的 Chrome，在回环地址的 4336 端口启动独立的生产预览。可设置环境变量 `BROWSER_CHANNEL=msedge` 改用已安装的 Edge。无障碍扫描只覆盖部分可自动判定的规则。示例命令的实际验证步骤见[本机指南](../docs/run-tracking.md)。
 
 ## 公网发布
 
-Vercel 项目 `keplith` 的根目录为 `website`，使用 Node.js 24.x 和 [Vercel 配置](vercel.json) 安装锁定依赖、检查类型、构建 Astro 并发布 `dist/`。网站使用平台提供的 HTTPS 地址。构建无需执行服务的凭据。
+向 `main` 推送 `website/` 或[官网工作流](../.github/workflows/website.yml)的改动时，GitHub Actions 从 Pages 读取站点地址，用 Node.js 24 安装锁定依赖、检查类型、构建 Astro 并运行浏览器测试。全部通过后只发布 `website/dist/`。在[发布记录](https://github.com/Xinran1205/AgentFlow-Cloud/actions/workflows/website.yml)查看结果或手动运行主分支工作流。若新版本有问题，回退相应的官网改动再推送。
 
-发布后在未登录的浏览器中打开首页，切换语言并刷新，进入对应指南。直接访问 [推理路由](https://keplith.vercel.app/zh/#inference)，切换负载后应能看到选择从 GPU 01 变为 GPU 02。核对线上部署来源与目标版本，避免把仓库检查通过当作网站已更新。
+本机复现项目子路径时，在构建和测试前设置 `SITE_BASE_PATH=/AgentFlow-Cloud/`。也可在仓库根目录用 PowerShell 直接测试公网版本，地址末尾要保留斜杠。
+
+```powershell
+$env:PLAYWRIGHT_BASE_URL = 'https://xinran1205.github.io/AgentFlow-Cloud/'
+try { npm test --prefix website } finally { Remove-Item Env:PLAYWRIGHT_BASE_URL }
+```
+
+发布后在未登录的浏览器中打开首页，切换语言并刷新，进入对应指南。直接访问[推理路由](https://xinran1205.github.io/AgentFlow-Cloud/zh/#inference)，切换负载后应能看到选择从 GPU 01 变为 GPU 02。核对线上部署来源与目标版本，避免把仓库检查通过当作网站已更新。
 
 ## 演示和资源
 

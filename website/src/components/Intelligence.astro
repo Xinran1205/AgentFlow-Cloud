@@ -2,6 +2,7 @@
 import DecisionSwitch from './DecisionSwitch.astro';
 import Icon from './Icon.astro';
 import { replay } from '../illustration/decisions';
+import { logo } from '../site';
 interface Props { zh: boolean }
 const { zh } = Astro.props;
 const policies = [replay(false), replay(true)];
@@ -19,7 +20,7 @@ const notes = zh
 <section class="chapter intelligence" id="intelligence">
   <div class="wrap split">
     <div class="lead">
-      <div class="signature"><img width="24" height="24" src="/keplith.svg" loading="lazy" alt=""/> Keplith Intelligence</div>
+      <div class="signature"><img width="24" height="24" src={logo} loading="lazy" alt=""/> Keplith Intelligence</div>
       <h2>{zh ? '用昨天的负载，预演明天的策略' : 'Test tomorrow’s policies on yesterday’s workloads.'}</h2>
       <p>{zh ? '让 AI 找出拥堵原因，建议如何调配资源。上线前先用同一批请求回放，看看谁能更快得到结果，谁需要多等一会儿。'
         : 'Let AI diagnose a spike and propose a policy. Replay the same traffic to see who benefits and who waits longer.'}</p>

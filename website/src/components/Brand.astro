@@ -1,8 +1,9 @@
 ---
+import { logo } from '../site';
 interface Props { home: string }
 ---
 <a class="brand" href={Astro.props.home} translate="no">
-  <img src="/keplith.svg" alt="" width="32" height="36" />
+  <img src={logo} alt="" width="32" height="36" />
   Keplith
 </a>
 <style>
