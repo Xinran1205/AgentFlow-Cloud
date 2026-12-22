@@ -1,6 +1,6 @@
 # 运行跟踪本机指南
 
-[运行跟踪](../openspec/changes/track-agent-run/proposal.md)与[幂等受理](../openspec/changes/deduplicate-run-submissions/proposal.md)的本机实现。单个可信调用方和两个 Worker 身份使用独立密钥。Python 只运行固定样例。本轮不含真实 Agent、自动重派、租约、结果清理或控制台。
+[运行跟踪](../openspec/changes/track-agent-run/proposal.md)与[幂等受理](../openspec/changes/deduplicate-run-submissions/proposal.md)的本机实现。单个可信调用方和两个 Worker 身份使用独立密钥。Python 只运行固定样例。本轮不含真实 Agent、自动重派、结果清理或控制台。
 
 ## 一键验收
 
@@ -16,9 +16,9 @@ node tools/control-test.mjs
 
 ## 升级与回退
 
-控制服务启动时依次执行[原建表脚本](../control/src/main/resources/schema.sql)、[提交键升级脚本](../control/src/main/resources/run-submission.sql)和[等待索引脚本](../control/src/main/resources/worker-dispatch.sql)。首次升级前备份数据库，暂停写入并停掉旧服务，用表所有者或具备相应建表、改表、建索引权限的账号启动新版。启动失败时先处理权限或脚本错误，不要继续接受请求。历史 Run 归入唯一逻辑调用方 `local`，提交键为 NULL，不能用新键找回旧任务。原编号、尝试和收据仍有效。
+控制服务启动时依次执行[原建表脚本](../control/src/main/resources/schema.sql)、[提交键升级脚本](../control/src/main/resources/run-submission.sql)、[等待索引脚本](../control/src/main/resources/worker-dispatch.sql)、[心跳脚本](../control/src/main/resources/attempt-heartbeat.sql)和[租约脚本](../control/src/main/resources/attempt-lease.sql)。首次升级前备份数据库，暂停写入并停掉旧服务，用表所有者或具备相应建表、改表、建索引权限的账号启动新版。启动失败时先处理权限或脚本错误，不要继续接受请求。历史 Run 归入唯一逻辑调用方 `local`，提交键为 NULL，不能用新键找回旧任务。原编号、尝试和收据仍有效。
 
-先核对[Worker 版本配置与轮询命令](worker-dispatch.md)。下文的按编号演示请单独运行，避免其他轮询进程先领走任务。
+先核对[租约升级和回退限制](attempt-leases.md#配置与升级)，再核对[Worker 版本配置与轮询命令](worker-dispatch.md)和[心跳升级与回退](attempt-heartbeats.md#升级与回退)。下文的按编号演示请单独运行，避免其他轮询进程先领走任务。
 
 回退前停用所有带键提交，避免旧版本忽略请求头导致重复创建。保留新增列与索引，旧客户端仍可无键使用。再次升级后先用既有键和内容核对编号，再恢复带键流量。不要混用新旧版本接收带键提交。
 
@@ -88,7 +88,9 @@ Invoke-RestMethod -Uri "$api/runs/$($recovered.id)" -Headers @{Authorization = $
 
 所有请求使用各自的 `Authorization: Bearer <密钥>`。结果包含非空 body 和非空字符串数组 sources。失败使用非空原因字符串。输入格式错误返回 400，凭据不匹配返回 403，查询未知编号返回 404，交接或提交冲突返回 409。授权凭证不得写入 URL、任务输入或日志。
 
-手动交接时保持 A 暂停，让 B 以自己的 `AF_WORKER_KEY` 和额外的 `AF_HANDOFF_KEY` 运行 `python worker/fixed_worker.py <Run-ID> --after 1 --pause`。放行 A 应收到 409，此时查询为 B 执行中。再放行 B 才能取回报告乙和来源 `fixture-2`。交接密钥仅供可信操作者在本机演示使用。
+默认无期限模式下，手动交接时保持 A 暂停，让 B 以自己的 `AF_WORKER_KEY` 和额外的 `AF_HANDOFF_KEY` 运行 `python worker/fixed_worker.py <Run-ID> --after 1 --pause`。放行 A 应收到 409，此时查询为 B 执行中。再放行 B 才能取回报告乙和来源 `fixture-2`。交接密钥仅供可信操作者在本机演示使用。
+
+启用[执行租约](attempt-leases.md)后，过期尝试的首次提交返回 409。交接后暂停中的旧样例也可能在放行前因失权退出。
 
 成功和失败都分配唯一的 publicationId。原尝试重发完全相同的内容会取回原收据，换内容或失效尝试上报均被拒绝。一个可见结论不能保证外部邮件、计费等副作用只发生一次。样例不调用外部工具，内容正确性仍需独立核对。
 

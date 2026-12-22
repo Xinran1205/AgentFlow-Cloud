@@ -32,9 +32,9 @@ openspec --version
 
 ## 检查与维护
 
-- 修改运行跟踪服务或 Worker 后，按[本机指南](run-tracking.md#一键验收)构建并执行 HTTP 契约测试，覆盖[并发领取和轮询断连](worker-dispatch.md#本机验收记录)。本机测试独立于下方文档和规格检查，尚未接入 CI。
-- 本地和 CI 共用 `npm run check --prefix tools/quality`。单跑可选 `check:spec`、`check:docs`、`check:links`。最后一项检查 Markdown 本地文件、图片、标题锚点与依赖方向，不请求外部站点。工程文档与 OpenSpec 不得引用个人学习目录。
-- [Markdown 范围](../.markdownlint-cli2.jsonc)跳过历史归档、第三方与 CLI 生成的 Skills。维护个人学习区时从根目录入口进入，避免将复习题、硬件清单或个人经历写回工程规范。
+- 修改运行跟踪服务或 Worker 后，按[本机指南](run-tracking.md#一键验收)执行 Maven 单元测试、打包和 HTTP 契约测试，覆盖[并发领取和轮询断连](worker-dispatch.md#本机验收记录)、[心跳超时与恢复](attempt-heartbeats.md)及[执行租约](attempt-leases.md)。本机测试独立于下方文档和规格检查，尚未接入 CI。
+- 本地和 CI 共用 `npm run check --prefix tools/quality`。单跑可选 `check:spec`、`check:docs`、`check:links`。最后一项检查本地链接、图片、标题锚点和 `AGENTS.md` 中的 `$技能名` 是否对应本地 Skill。交接、工程文档与 OpenSpec 不得依赖工程案例目录。
+- [Markdown 范围](../.markdownlint-cli2.jsonc)跳过历史归档、第三方与 CLI 生成的 Skills。文档归属见[工程索引](README.md#维护规则)。
 - 发生结构错误先核实工作目录和 CLI 版本，再检查 `openspec doctor`、`openspec status --change <id>` 与 `openspec validate <id> --strict`。更新前先看 `openspec update --dry-run`。自定义工具规则留在 `.agents/skills/agentflow-*/`，入口由 [AGENTS.md](../AGENTS.md) 管理。
 - 提交前检查 `git status -sb` 和 `git diff --check`。新文件需单独核对。凭据、模型私有输入、集群配置和原始追踪不入库，参见[忽略清单](../.gitignore)。
 

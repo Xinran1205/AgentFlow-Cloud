@@ -1,6 +1,6 @@
 # 请求超时了，能再点一次提交吗？
 
-[学习地图](README.md) · [本机运行指南](../docs/run-tracking.md) · [行为契约](../openspec/changes/deduplicate-run-submissions/specs/run-submission/spec.md)
+[工程案例](README.md) · [本机运行指南](../docs/run-tracking.md) · [变更中的行为约定](../openspec/changes/deduplicate-run-submissions/specs/run-submission/spec.md)
 
 想象你在 Java 后端写了一行 `client.submit(job)`，等了十秒却收到超时异常。现在有两种可能。
 
@@ -118,23 +118,12 @@ sequenceDiagram
 
 ## 5. 动手复现一次
 
-按[本机指南](../docs/run-tracking.md#一键验收)安装隔离数据库依赖。先在根目录运行下方第一条命令观察快照，再构建服务，运行完整的 HTTP 测试。
+先预测两个结果。相同请求同时到达两个 JVM，数据库最后有几行？两个调用方能否都拿到同一个编号？
 
-```powershell
-node tools/experiments/submission-snapshot.mjs
-mvn -B -ntp -f control/pom.xml package
-node tools/control-test.mjs
-```
+- [快照对照实验](../docs/experiments/2026-12-21-submission-snapshot.md)将行数和返回值分开检查。去重成功仍可能读不到编号。
+- [双进程测试](../tools/submission-test.mjs)在一个进程写入时中止客户端，向另一个进程重试。两个进程的密钥不同，逻辑调用方相同。试着解释为什么唯一索引用调用方身份而非密钥。
 
-| 看哪段测试 | 自己先预测什么 | 实际观察 |
-| --- | --- | --- |
-| [快照对照](../tools/experiments/submission-snapshot.mjs) | 同一条 SQL 能否既去重又总是读回编号 | 受控顺序下合并语句 5 次都返回空，分开后 5 次都返回 17。两组都只存一行 |
-| [verifyConcurrency](../tools/submission-test.mjs) | 同一键同时传甲和乙，谁应得到 409 | 不预设胜者。按持久化的输入核对两份响应，只有一方拿到编号 |
-| [verifyLifecycle](../tools/submission-test.mjs) | 已经失败的任务再提交能否变成排队中 | 仍是原失败。控制服务重启后，原编号、尝试数、行版本和查询内容也没变 |
-
-实验在本机 PostgreSQL 17.12 上用三个连接控制等待顺序。观察者通过 `pg_blocking_pids` 看到等待才允许 T1 提交。这里验证的是一个可复现的边界条件，不能从五次结果推算线上故障率。完整的对照和样本见[实验记录](../docs/experiments/2026-12-21-submission-snapshot.md)。
-
-再往外一层，[双进程测试](../tools/control-test.mjs)启动两个 Java 虚拟机（JVM），各自配置不同的密钥，指向同一逻辑调用方和同一数据库。测试在第一个进程等待写入时主动中止客户端请求，放行提交后再向第二个进程重试。第二个进程没有第一次请求的内存状态，仍能返回原编号。这也是为什么密钥只负责认证，稳定身份才参与索引。
+[复现步骤](../docs/run-tracking.md#一键验收) · [并发、冲突与重启实测](../docs/run-tracking.md#幂等受理实测)
 
 ## 6. 下次排查时先看哪一步
 

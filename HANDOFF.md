@@ -1,15 +1,16 @@
 # AgentFlow Cloud 项目交接
 
-2026-12-21 · **运行跟踪、幂等受理、按版本领取已通过本机验收。当前尝试心跳处于提案阶段。** 未同步规格或归档。
+2026-12-22 · **本机固定样例已验收，尚未接入真实 Agent。** [产品范围](docs/product.md)和[技术选型](docs/architecture.md)已确认，既定范围内可成批推进。可靠执行与等待诊断优先，主动推理调度待独立实验。
 
 ## 当前基线
 
-- 已确定[首版范围方向](docs/product.md)与[技术选型](docs/architecture.md)。可靠执行和等待诊断优先，主动推理调度待独立实验。无需重新选 A/B/C 或重开技术访谈。
-- 已实施 [track-agent-run](openspec/changes/track-agent-run/proposal.md)、[deduplicate-run-submissions](openspec/changes/deduplicate-run-submissions/proposal.md) 和 [claim-compatible-runs](openspec/changes/claim-compatible-runs/proposal.md)。当前无现行规格。任务进度用 [OpenSpec 命令](docs/workflow.md#查看当前状态)核对。
-- [本机指南与验收记录](docs/run-tracking.md)覆盖两个 JVM 的带键重试、客户端中止、旧库升级、双 Python Worker 显式交接、终态重放和 Java 重启。使用固定输出和临时 PostgreSQL，未接真实 Agent 或自动恢复。[提交快照实验](docs/experiments/2026-12-21-submission-snapshot.md)可独立复现。运行时测试与仓库检查分开执行。
+五项变更已实施，尚未同步规格或归档。当前无现行规格。[核对 OpenSpec 进度](docs/workflow.md#查看当前状态)。
+
+- [运行跟踪与幂等受理](docs/run-tracking.md#本机验收记录)覆盖断线重查、显式交接、终态重放、双 JVM 重试与旧库升级。另有[提交快照实验](docs/experiments/2026-12-21-submission-snapshot.md)。
+- [按版本领取](docs/worker-dispatch.md#本机验收记录)覆盖并发竞争与轮询断连。
+- [当前尝试心跳](docs/attempt-heartbeats.md#故障与兼容性实测)只记录联系，过时不收回执行权。
+- [执行租约](docs/attempt-leases.md#本机验收记录)默认关闭。已验证锁等待跨期拒写、原收据重放、Worker 失权退出和旧库兼容。Node.js 测试子进程异常退出曾复现，根因未明，见验收记录。
 
 ## 下一步
 
-用户委托 AI 成批完成既定范围内的技术工作。开发中同步沉淀 Markdown 实现思路、Mermaid 架构与流程图、代码入口、可复现实验和边界。教学复盘遵循[协作约定](AGENTS.md)，无需用户逐项参与。
-
-[并发与断连实测](docs/worker-dispatch.md#本机验收记录)发现授权已提交时，进程可能一次也没进入执行入口。收到实施指令后，使用 `openspec-apply-change observe-attempt-heartbeats` 按[任务清单](openspec/changes/observe-attempt-heartbeats/tasks.md)实施[当前尝试心跳](openspec/changes/observe-attempt-heartbeats/proposal.md)。心跳仅作最近联系证据，保持显式交接。租约、自动重派和容量准入另行界定。
+[失联恢复](openspec/changes/recover-expired-runs/proposal.md)已提案，尚未实施。下一次收到实施指令后按[任务清单](openspec/changes/recover-expired-runs/tasks.md)推进。重点核对[恢复条件和兼容性](openspec/changes/recover-expired-runs/design.md)，包括 waiting/1、零次领取超时、锁后总期限和平台失败收据。当前运行代码仍仅支持显式交接。容量准入另行界定。

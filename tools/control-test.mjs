@@ -3,9 +3,11 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { withPostgres } from "./temporary-postgres.mjs";
+import { withIsolatedSuite } from "./temporary-postgres.mjs";
 import { verifyPermissions, verifyQueue } from "./dispatch-test.mjs";
+import { verifyLeases } from "./lease-test.mjs";
 import { verifyPolling } from "./polling-test.mjs";
+import { verifyRead, verifyWrites } from "./heartbeat-test.mjs";
 import { verifyConcurrency, verifyLifecycle, verifyRequests, verifyUpgrade } from "./submission-test.mjs";
 
 const key = () => randomBytes(32).toString("hex");
@@ -30,15 +32,17 @@ async function stop(child) {
   await exited;
 }
 
-async function launch(db, clientKey, poolSize, workerBVersion = "1") {
+async function launch(db, clientKey, poolSize, workerBVersion = "1", windowSeconds, leaseSeconds) {
   const child = spawn("java", ["-jar", "control/target/control.jar", "--server.port=0",
     "--spring.config.location=classpath:/application.properties",
     "--spring.datasource.hikari.maximum-pool-size=" + poolSize], {
-    windowsHide: true,
+    windowsHide: true, timeout: 150000,
     env: { ...runtime, AF_DB_URL: `jdbc:postgresql://${db.host}:${db.port}/${db.database}`,
       AF_DB_USER: db.user, AF_DB_PASSWORD: db.password, AF_CLIENT_KEY: clientKey,
       AF_WORKER_A_KEY: a, AF_WORKER_B_KEY: b, AF_HANDOFF_KEY: handoff,
-      AF_WORKER_B_VERSION: workerBVersion },
+      AF_WORKER_B_VERSION: workerBVersion,
+      ...(leaseSeconds === undefined ? {} : { AF_ATTEMPT_LEASE_SECONDS: String(leaseSeconds) }),
+      ...(windowSeconds ? { AF_HEARTBEAT_WINDOW_SECONDS: String(windowSeconds) } : {}) },
   });
   let logs = "";
   child.stdout.on("data", data => logs += data);
@@ -56,8 +60,8 @@ async function launch(db, clientKey, poolSize, workerBVersion = "1") {
   }
 }
 
-async function start(db, workerBVersion) {
-  const server = await launch(db, client, 4, workerBVersion);
+async function start(db, workerBVersion, windowSeconds, leaseSeconds) {
+  const server = await launch(db, client, 4, workerBVersion, windowSeconds, leaseSeconds);
   port = server.port;
   return server.child;
 }
@@ -82,6 +86,7 @@ async function request(path, token, body, status = 200, headers = {}) {
 const submit = async () => (await request("/runs", client,
   { agent: "fixed", version: "1", input: "示例" }, 202)).id;
 const get = id => request("/runs/" + id, client);
+const read = id => request(`/runs/${id}/heartbeat`, client);
 
 async function withWorker(id, after, exercise) {
   const worker = spawn("python", ["worker/fixed_worker.py", id, "--port", String(port),
@@ -184,11 +189,7 @@ async function ownership() {
 
 // 测试连接锁住同一 Run，按顺序发起两个真实 HTTP 写请求。
 // 从独立连接观测两个数据库会话都已被阻塞，再释放测试锁。
-async function compete(lock, observer, handoffFirst) {
-  const id = await submit(), first = await claim(id, a);
-  const publish = () => complete(first, a, alpha, handoffFirst ? 409 : 200);
-  const transfer = () => takeOver(id, handoffFirst ? 200 : 409);
-  const order = handoffFirst ? [transfer, publish] : [publish, transfer];
+async function queueWrites(lock, observer, id, order, beforeRelease) {
   const pending = [];
   await lock.query("BEGIN");
   try {
@@ -198,17 +199,26 @@ async function compete(lock, observer, handoffFirst) {
       await until(async () => {
         const { rows } = await observer.query(`
           SELECT pid FROM pg_stat_activity WHERE datname=current_database()
-            AND state='active' AND query LIKE '%UPDATE af_run SET%'
+            AND state='active' AND query LIKE '%af_run%'
             AND cardinality(pg_blocking_pids(pid)) > 0`);
         return rows.length === pending.length;
-      }, "未观察到两个事务按预期排队");
+      }, "未观察到事务按预期排队");
     }
-    assert.equal((await get(id)).attempt, 1);
+    if (beforeRelease) await beforeRelease();
+    else assert.equal((await get(id)).attempt, 1);
   } finally {
     await lock.query("ROLLBACK");
   }
   const results = await Promise.all(pending);
   for (const result of results) if (result instanceof Error) throw result;
+  return results;
+}
+
+async function compete(lock, observer, handoffFirst) {
+  const id = await submit(), first = await claim(id, a);
+  const publish = () => complete(first, a, alpha, handoffFirst ? 409 : 200);
+  const transfer = () => takeOver(id, handoffFirst ? 200 : 409);
+  const results = await queueWrites(lock, observer, id, handoffFirst ? [transfer, publish] : [publish, transfer]);
   const run = await get(id);
   assert.equal(run.id, id);
   if (handoffFirst) {
@@ -276,9 +286,19 @@ async function conclusions(db) {
   console.log("3.1 / 3.2 成功、失败、原收据重发、旧尝试迟报、冲突内容，终态行版本不变");
 }
 
-await withPostgres(async db => {
+await withIsolatedSuite(new URL(import.meta.url), async db => {
   await verifyUpgrade(db, { start, stop, get, submit, pull: () => request("/worker/claim", a, {}) });
   const observer = await db.connect();
+  const lock = await db.connect();
+  await observer.query("CREATE SCHEMA leases");
+  for (const conn of [observer, lock]) await conn.query("SET search_path TO leases");
+  await verifyLeases(observer, {
+    start: seconds => start({ ...db, database: db.database + "?currentSchema=leases" }, "1", 2, seconds),
+    stop, request, submit, claim, get, read, complete, takeOver, client, a, b, alpha, failed, until,
+    runtime, port: () => port,
+    race: (...args) => queueWrites(lock, observer, ...args),
+  });
+  for (const conn of [observer, lock]) await conn.query("RESET search_path");
   await observer.query("CREATE SCHEMA permissions");
   await observer.query("SET search_path TO permissions");
   const restricted = await start({ ...db, database: db.database + "?currentSchema=permissions" }, "2");
@@ -288,11 +308,24 @@ await withPostgres(async db => {
     await stop(restricted);
     await observer.query("RESET search_path");
   }
+  await observer.query("CREATE SCHEMA polling");
+  await observer.query("SET search_path TO polling");
+  const polling = await start({ ...db, database: db.database + "?currentSchema=polling" }, "1", 2);
+  try {
+    await verifyPolling(observer, { port, runtime, until, stop, submit, request, get, read,
+      a, b, client, takeOver, complete });
+  } finally {
+    await stop(polling);
+    await observer.query("RESET search_path");
+  }
   let service = await start(db);
   try {
-    const lock = await db.connect();
+    await verifyRead(observer, { submit, claim, get, complete, request, read, client, a, alpha, failed });
+    const checkHeartbeatRestart = await verifyWrites(observer, {
+      submit, claim, get, complete, request, read, client, a, b, alpha, takeOver,
+      race: (id, order) => queueWrites(lock, observer, id, order),
+    });
     await verifyQueue(observer, lock, { request, client, a, b, get, complete, until, submit });
-    await verifyPolling(observer, { port, runtime, until, stop, submit, request, get, a, b, client, takeOver, complete });
     await verifyRequests(observer, { request, port, client, worker: a, get });
     const id = await reconnect(observer);
     const published = await get(id);
@@ -302,6 +335,7 @@ await withPostgres(async db => {
     });
     await stop(service);
     service = await start(db);
+    await checkHeartbeatRestart();
     await afterRestart();
     assert.deepEqual(await get(id), published);
     console.log("控制服务重启后，原编号和完整收据不变");

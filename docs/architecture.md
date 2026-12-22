@@ -1,6 +1,6 @@
 # 技术架构与状态归属
 
-**已确认的选型**。Java 21 与 Spring Boot 模块化单体管理任务，Python Worker 独立执行，使用 HTTP / JSON 和 PostgreSQL。当前[本机多进程验收](worker-dispatch.md#本机验收记录)直接启动进程和临时数据库。Docker Compose、下图的续约与后文时限等仍是设计建议，按[场景矩阵](mvp.md)分别评审。
+**已确认的选型**。Java 21 与 Spring Boot 模块化单体管理任务，Python Worker 独立执行，使用 HTTP / JSON 和 PostgreSQL。[本机样例](run-tracking.md)直接启动进程和临时数据库。下图与接口草案描述目标架构，[场景矩阵](mvp.md)标明各项实现进度。
 
 ## 组件边界
 
@@ -17,7 +17,7 @@ flowchart LR
 
 | 选择 | 适合首版的理由 | 代价和替换条件 |
 | --- | --- | --- |
-| Java 21、Maven、Spring Boot 模块化单体 | [Spring MVC](https://docs.spring.io/spring-boot/reference/web/servlet.html) 提供 HTTP 接口，[Spring JDBC](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html) 显式表达领取和条件更新，用[事务](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)保护状态切换 | 多维护一套构建与接口契约，换来开发者可独立排查的 Java 核心。运行版本和依赖兼容性在实施前锁定 |
+| Java 21、Maven、Spring Boot 模块化单体 | [Spring MVC](https://docs.spring.io/spring-boot/reference/web/servlet.html) 提供 HTTP 接口，[Spring JDBC](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html) 显式表达领取和条件更新，用[事务](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)保护状态切换 | 多维护一套构建与接口契约，换来开发者可独立排查的 Java 核心。运行版本与依赖见 [pom.xml](../control/pom.xml) |
 | PostgreSQL，建议 17，单主库短事务 | 任务、领取、切换与小结果共享提交边界，无需消息代理与数据库双写 | 需维护租约扫描、索引和回收。观察锁等待、空轮询及最老待领取年龄。需要工作流重放时先比较 Temporal，不自行扩展成编排引擎 |
 | 两个常驻 Python Worker，各一槽，长任务独立子进程 | 同一镜像可启动两份。父进程负责心跳和观察子进程，控制服务不加载 Agent 代码 | 子进程仅隔离退出和阻塞，不是安全沙箱。若已有 Agent 是远程黑盒，须先约定重发语义 |
 | 同源 HTML、少量浏览器脚本、轮询 | 列表与详情复用 HTTP 查询，服务不依赖页面或 Node 构建 | 无实时逐字流。出现大量长连接或复杂交互需求再评估推送和独立前端 |
@@ -34,7 +34,7 @@ flowchart LR
 | --- | --- | --- |
 | 调用方 | `POST /runs`，携带 Agent 名称、版本、输入，可选提交键 | [本机接口](run-tracking.md#提交响应丢失时找回编号)按调用方和键唯一，比较解析后的三个字符串，重复同内容返回 202 与原编号，内容冲突返回 409。无键按次创建。将来增加容量限制时先处理已有提交 |
 | 调用方和控制台 | `GET /runs`、`GET /runs/{id}`、`GET /runs/{id}/result` | 列表分页，详情只读。按调用者鉴权。详情带当前尝试、事件、证据时间与发布版本。未交付时不返回成功产物，未确认的原始返回有明确标志 |
-| 可信 Worker | [自动领取](worker-dispatch.md)、按编号领取或交接、提交结论 | 服务端按身份和名称、版本匹配。授权返回编号、尝试号、凭据、名称、版本和输入。截止时间、续约和事件仍待实现 |
+| 可信 Worker | [自动领取](worker-dispatch.md)、按编号领取或交接、提交结论 | 服务端按身份和名称、版本匹配。授权返回编号、尝试号、凭据、名称、版本和输入。限时授权可续约，任务总截止时间和事件仍待实现 |
 
 - **Run** 保存调用者、提交键、版本化输入、接受与截止时间、状态、当前尝试号、结果类型、获选尝试号和失败原因。初始为排队，领取后执行中，最终为已结束或失败。已结束再区分确认交付和未确认。内容核验独立保存。
 - **Attempt** 保存所属 Run、尝试号、执行者、心跳、租约、起止时间和结束原因。每次领取一条，失效记录保留。Worker 在线信息可过期，不能反推历史执行者。
@@ -43,25 +43,32 @@ flowchart LR
 
 ## 一致性与故障
 
-数据库提交是对外生效点。每次状态改变都锁定或条件更新同一 Run，重新核对终态、版本、权限及期限。禁止持有数据库事务等待模型。依据 [PostgreSQL 条件更新](https://www.postgresql.org/docs/17/transaction-iso.html)与[队列表行锁](https://www.postgresql.org/docs/17/sql-select.html)设计。[本机并发实验](experiments/2026-12-20-run-ownership.md)验证了单行条件更新。[本机 HTTP 验收](run-tracking.md#本机验收记录)覆盖带键重试、显式交接和尝试授权。下文的租约、自动重派与容量策略仍是设计建议。
+### 当前样例
 
-1. **领取**。[自动领取](../control/src/main/java/cloud/agentflow/RunStore.java)按受理时间优先，从允许执行的版本中选一项，使用 `FOR UPDATE SKIP LOCKED` 跳过被锁的行。锁定后在同一短事务登记 Attempt 和有效执行权。跳过锁定记录可能改变顺序，不承诺严格先来先服务。容量准入另行设计。
-2. **失联**。父进程只在子进程存活且未超时的情况下续约。心跳不能证明任务有进展。用数据库时间判断期限。过期后禁止旧尝试续约、追加有效进度或发布。扫描器和领取请求均可在事务中将旧尝试标为失效，按重跑许可和剩余预算重新排队或终结。控制面重启后继续扫描。
-3. **交接**。A 在有效期内先提交则 Run 终结，不能再派 B。若 A 失效，即使 B 尚未提交，A 也不能发布。B 用新尝试号重新执行。失联只表示失去联系，A 和 B 仍可能同时消耗资源。失权方应停止后续调用并尽力终止本地工作。
-4. **重发与故障**。已发布的同一次同内容提交重发，先核验身份和原收据，返回原结论。冲突内容和旧尝试明确拒绝。数据库暂不可用时停止领取和受理，Worker 不能确认授权时停止启动新调用。恢复后先查原提交，禁止把“确认丢失”当成未执行。超过总期限的 Run 即使无人领取也要进入可查失败。
-5. **检查点**。首版按整项重算，避免 A、B 共写一个图线程。将来要续跑，除确认代码兼容、笔记已保存，还须隔离旧方写入，例如从被确认的快照派生 B 专用状态。只保护最终报告无法阻止 A 污染共享检查点。
+控制服务以数据库提交为生效点。变更同一 Run 的执行权或终态时使用行锁或条件更新，核对状态和授权。短事务内不等待模型。设计依据见 [PostgreSQL 条件更新](https://www.postgresql.org/docs/17/transaction-iso.html)和[队列表行锁](https://www.postgresql.org/docs/17/sql-select.html)，并发对照见[单行竞争实验](experiments/2026-12-20-run-ownership.md)。
 
-**不承诺的保证**。只发布一次有效结果允许多次物理计算。对已经扣费的推理、已发邮件或工具外部写入，须由业务方通过操作标识查询或去重。高风险操作没有这类保障时禁止自动重跑。
+- [自动领取](../control/src/main/java/cloud/agentflow/RunStore.java)优先选择最早受理的兼容任务。`FOR UPDATE SKIP LOCKED` 跳过被锁住的行，因此不保证严格先来先服务。登记 Attempt 和授予执行权在同一事务内完成。
+- [心跳](attempt-heartbeats.md)由独立线程发送，只说明最近联系。查询用同一条 SQL 关联当前尝试与数据库时间。心跳过时不影响仍有效的尝试提交。
+- [显式交接与终态](run-tracking.md#执行权和终态)按提交顺序裁定。A 已发布时 B 不能接手。B 先接手则 A 的迟报无效。已发布的原内容重发可取回原收据。
+- [执行租约](attempt-leases.md)为新授权增加可选期限，独立续约。有限授权在锁定 Run 后按数据库时间裁定，过期后即使 B 尚未接手，A 也不能首次发布。已发布结果仍可按原授权重放。过期本身不触发重派。
+
+### 后续设计，仍需评审
+
+- **恢复**。父进程仅在子进程存活且未超时时续约。无法确认授权时停止新调用并尽力终止本地工作。数据库不可用时停止受理和领取，恢复后先查原提交。扫描器和领取请求可在事务中按重跑许可和预算决定重新排队或终结。控制服务重启后继续扫描，超过总期限的任务即使无人领取也应可查失败。
+- **检查点**。首版从头重算。将来续跑需验证代码兼容性，从已确认的快照派生独立状态，防止旧进程污染共享检查点。
+- **外部操作**。失联后两个进程仍可能同时消耗资源。唯一发布无法撤回已扣费的推理、已发邮件或外部写入。业务方需按操作标识查询或去重，缺少保障的高风险操作禁止自动重跑。
 
 ## 本机验证参数
 
-**本机演示起点，参数待测**。两个单槽 Worker，总计最多 20 个未结束 Run。每 5 秒心跳，20 秒未续约可失效，每 2 秒检查一次，整项自受理起 10 分钟截止。只读示例最多 2 次尝试，其余默认 1 次。仅失联或明确的进程意外退出可触发一次重派，业务错误、模型 429 和结构错误不重跑整项。调用级重试由 Agent 单独负责，演示中关闭隐藏重试。上限、检查周期与期限均可调整，不能由此推算恢复承诺。
+当前观察间隔和窗口见[心跳指南](attempt-heartbeats.md#业务查询)。[租期](attempt-leases.md#配置与升级)单独配置，默认关闭。
+
+**后续容量与重派实验建议**。两个单槽 Worker，最多 20 个未结束 Run。每 2 秒检查一次，整项自受理起 10 分钟截止。只读示例最多 2 次尝试，其余默认 1 次。仅失联或明确的进程意外退出可触发一次重派，业务错误、模型 429 和结构错误不重跑整项。调用级重试由 Agent 单独负责，演示中关闭隐藏重试。上限、检查周期与期限均可调整，不能由此推算恢复承诺。
 
 只允许本机试用。服务入口仅回环暴露，数据库不映射公网端口。预置调用者和 Worker 分离的凭据，Worker 仅能获取指派的输入，不下发数据库凭据。页面使用同一套授权，结果以转义文本展示，不执行返回的 HTML。敏感配置通过部署环境注入，不放入任务输入、URL 和事件。首版仅用公开样本，结果上限建议 1 MiB，保留终态记录及其提交键 7 天后一起清理。窗口结束后不再承诺重发去重。跨主机前需另验 HTTPS、凭据轮换、备份、恢复和网络中断。
 
 ## 可替换边界
 
-首选 PostgreSQL 17，备选 MySQL 8.4 InnoDB。两者都能用行锁、短事务、条件更新与唯一约束完成交接。[MySQL](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) 和 [PostgreSQL](https://www.postgresql.org/docs/17/sql-select.html) 都允许多个消费者用 SKIP LOCKED 跳过被锁住的任务。领取互斥只覆盖短事务，旧结果仍需独立校验提交权。
+备选数据库为 MySQL 8.4 InnoDB。两者都能用行锁、短事务、条件更新与唯一约束完成交接。[MySQL](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) 和 [PostgreSQL](https://www.postgresql.org/docs/17/sql-select.html) 都允许多个消费者用 SKIP LOCKED 跳过被锁住的任务。领取互斥只覆盖短事务，旧结果仍需独立校验提交权。
 
 PostgreSQL 的 [UPDATE RETURNING](https://www.postgresql.org/docs/17/dml-returning.html) 便于取回成功领取的版本和期限，后续也有 [LangGraph 的 PostgresSaver](https://docs.langchain.com/oss/python/langgraph/add-memory) 可评估。Agent 检查点应独立授权和管理，首版不依赖它。若已有 MySQL 运维环境或统一要求，可选 MySQL。注意 [InnoDB 默认隔离级别下的范围锁](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)，用实际领取索引验证并发插入、锁等待和死锁恢复。首版只测一种库，未做性能排名。
 

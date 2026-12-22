@@ -4,9 +4,12 @@ import cloud.agentflow.Runs.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,10 +21,43 @@ import static org.springframework.http.HttpStatus.*;
 class RunStore {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final int windowSeconds;
+    private final int leaseSeconds;
 
-    RunStore(JdbcClient jdbc, ObjectMapper json) {
+    RunStore(JdbcClient jdbc, ObjectMapper json,
+             @Value("${AF_HEARTBEAT_WINDOW_SECONDS:20}") int windowSeconds,
+             @Value("${AF_ATTEMPT_LEASE_SECONDS:0}") int leaseSeconds) {
+        if (leaseSeconds < 0) throw new IllegalArgumentException("租期必须为非负整数秒");
+        this.leaseSeconds = leaseSeconds;
+        if (windowSeconds <= 0) throw new IllegalArgumentException("心跳观察窗口必须为正整数秒");
+        this.windowSeconds = windowSeconds;
         this.jdbc = jdbc;
         this.json = json;
+    }
+
+    LeaseView lease(UUID id) {
+        return jdbc.sql("""
+            SELECT r.attempt, r.state, a.expires_at, statement_timestamp() AS observed_at
+            FROM af_run r LEFT JOIN af_attempt a ON a.run_id=r.id AND a.attempt=r.attempt
+            WHERE r.id=?
+            """).param(id).query((rs, i) -> {
+                var expiry = rs.getTimestamp("expires_at");
+                return LeaseView.observe(id, rs.getInt("attempt"), rs.getString("state"),
+                    rs.getTimestamp("observed_at").toInstant(), expiry == null ? null : expiry.toInstant());
+            }).optional().orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+    }
+
+    HeartbeatView heartbeat(UUID id) {
+        // 同一条语句取当前尝试、对应心跳和数据库时间，交接时也不会拼接两次尝试。
+        return jdbc.sql("""
+            SELECT r.attempt, r.state, a.last_heartbeat_at, statement_timestamp() AS observed_at
+            FROM af_run r LEFT JOIN af_attempt a ON a.run_id=r.id AND a.attempt=r.attempt
+            WHERE r.id=?
+            """).param(id).query((rs, i) -> {
+                var last = rs.getTimestamp("last_heartbeat_at");
+                return HeartbeatView.observe(id, rs.getInt("attempt"), rs.getString("state"),
+                    last == null ? null : last.toInstant(), rs.getTimestamp("observed_at").toInstant(), windowSeconds);
+            }).optional().orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -86,45 +122,95 @@ class RunStore {
 
     private Grant assign(UUID id, Access.Worker worker, int expected) {
         UUID grant = UUID.randomUUID();
-        Grant assignment = jdbc.sql("""
+        record Assignment(int attempt, String input) {}
+        var assignment = jdbc.sql("""
             UPDATE af_run SET state='running', attempt=attempt+1, worker=?
             WHERE id=? AND attempt=? AND state=?
               AND agent COLLATE "C" = ? AND version COLLATE "C" = ?
-            RETURNING attempt, agent, version, input
+            RETURNING attempt, input
             """).params(worker.id(), id, expected, expected == 0 ? "waiting" : "running",
                         worker.agent(), worker.version())
-            .query((rs, i) -> new Grant(id, rs.getInt("attempt"), grant,
-                rs.getString("agent"), rs.getString("version"), rs.getString("input")))
+            .query((rs, i) -> new Assignment(rs.getInt("attempt"), rs.getString("input")))
             .optional().orElseThrow(() -> new ResponseStatusException(CONFLICT));
-        jdbc.sql("INSERT INTO af_attempt(run_id, attempt, worker, grant_id) VALUES (?, ?, ?, ?)")
-            .params(id, assignment.attempt(), worker.id(), grant).update();
-        return assignment;
+        return jdbc.sql("""
+            INSERT INTO af_attempt(run_id, attempt, worker, grant_id, lease_seconds, expires_at)
+            VALUES (?, ?, ?, ?, NULLIF(?, 0), statement_timestamp() + NULLIF(?, 0) * interval '1 second')
+            RETURNING lease_seconds, expires_at
+            """).params(id, assignment.attempt(), worker.id(), grant, leaseSeconds, leaseSeconds)
+            .query((rs, i) -> {
+                var expiry = rs.getTimestamp("expires_at");
+                return new Grant(id, assignment.attempt(), grant, worker.agent(), worker.version(), assignment.input(),
+                    rs.getObject("lease_seconds", Integer.class), expiry == null ? null : expiry.toInstant());
+            }).single();
     }
 
-    @Transactional
-    public View complete(UUID id, String worker, Completion report) {
-        // 凭据绑定到不可变的历史尝试。是否仍然有效由下面的条件更新裁定。
+    // 历史授权证明身份，当前是否仍然有效由持锁后的 Run 状态裁定。
+    private void requireGrant(UUID id, String worker, int attempt, UUID grantId) {
         boolean authorized = jdbc.sql("""
             SELECT EXISTS(SELECT FROM af_attempt
               WHERE run_id=? AND attempt=? AND worker=? AND grant_id=?)
-            """).params(id, report.attempt(), worker, report.grantId()).query(Boolean.class).single();
+            """).params(id, attempt, worker, grantId).query(Boolean.class).single();
         if (!authorized) throw new ResponseStatusException(FORBIDDEN);
+    }
 
+    private record Permit(Instant now, Integer seconds) {}
+
+    // 只有原尝试已发布时返回 empty，供 complete 比对收据。其余失权情形一律拒绝。
+    private Optional<Permit> lockAttempt(UUID id, String worker, int attempt, UUID grantId) {
+        requireGrant(id, worker, attempt, grantId);
+        var state = jdbc.sql("""
+            SELECT state FROM af_run WHERE id=? AND attempt=? AND worker=? FOR UPDATE
+            """).params(id, attempt, worker).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(CONFLICT));
+        if (!"running".equals(state)) return Optional.empty();
+
+        // 必须是拿到 Run 行锁之后的新语句。等待期间可能已到期，也可能已有一次续约提交。
+        return Optional.of(jdbc.sql("""
+            SELECT lease_seconds, expires_at, statement_timestamp() AS decided_at
+            FROM af_attempt WHERE run_id=? AND attempt=?
+            """).params(id, attempt).query((rs, i) -> {
+                var now = rs.getTimestamp("decided_at").toInstant();
+                var expiry = rs.getTimestamp("expires_at");
+                if (expiry != null && LeaseView.expired(now, expiry.toInstant())) {
+                    throw new ResponseStatusException(CONFLICT);
+                }
+                return new Permit(now, rs.getObject("lease_seconds", Integer.class));
+            }).single());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Renewal renew(UUID id, String worker, Proof proof) {
+        var permit = lockAttempt(id, worker, proof.attempt(), proof.grantId())
+            .filter(p -> p.seconds() != null).orElseThrow(() -> new ResponseStatusException(CONFLICT));
+        Instant expiry = permit.now().plusSeconds(permit.seconds());
+        jdbc.sql("UPDATE af_attempt SET expires_at=? WHERE run_id=? AND attempt=?")
+            .params(Timestamp.from(expiry), id, proof.attempt()).update();
+        return new Renewal(id, proof.attempt(), expiry);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void recordHeartbeat(UUID id, String worker, Proof beat) {
+        var permit = lockAttempt(id, worker, beat.attempt(), beat.grantId())
+            .orElseThrow(() -> new ResponseStatusException(CONFLICT));
+        jdbc.sql("UPDATE af_attempt SET last_heartbeat_at=? WHERE run_id=? AND attempt=?")
+            .params(Timestamp.from(permit.now()), id, beat.attempt()).update();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public View complete(UUID id, String worker, Completion report) {
+        var permit = lockAttempt(id, worker, report.attempt(), report.grantId());
         JsonNode result = report.result() == null ? null : json.valueToTree(report.result());
-        int changed = jdbc.sql("""
-            UPDATE af_run SET state=?, result=CAST(? AS jsonb), failure=?, publication_id=?
-            WHERE id=? AND state='running' AND attempt=? AND worker=?
+        if (permit.isEmpty()) {
+            var current = read(id);
+            if (current.publicationId() != null && Objects.equals(current.result(), result)
+                    && Objects.equals(current.failure(), report.failure())) return current;
+            throw new ResponseStatusException(CONFLICT);
+        }
+        jdbc.sql("""
+            UPDATE af_run SET state=?, result=CAST(? AS jsonb), failure=?, publication_id=? WHERE id=?
             """).param(result == null ? "failed" : "succeeded")
             .param(result == null ? null : result.toString()).param(report.failure())
-            .param(UUID.randomUUID()).param(id).param(report.attempt()).param(worker).update();
-        View current = read(id);
-        if (changed == 1) return current;
-        // 更新零行也可能是确认丢失。只有同一有效提交的完全相同内容能取回原收据。
-        if (current.publicationId() != null && current.attempt() == report.attempt()
-                && Objects.equals(current.result(), result)
-                && Objects.equals(current.failure(), report.failure())) {
-            return current;
-        }
-        throw new ResponseStatusException(CONFLICT);
+            .param(UUID.randomUUID()).param(id).update();
+        return read(id);
     }
 }

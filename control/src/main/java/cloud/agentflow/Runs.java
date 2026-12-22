@@ -1,13 +1,16 @@
 package cloud.agentflow;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,7 +28,11 @@ class Runs {
     record View(UUID id, String agent, String version, String state, int attempt, String worker,
                 UUID publicationId, JsonNode result, String failure) {}
     record Claim(@NotNull @PositiveOrZero Integer expectedAttempt) {}
-    record Grant(UUID id, int attempt, UUID grantId, String agent, String version, String input) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Grant(UUID id, int attempt, UUID grantId, String agent, String version, String input,
+                 Integer leaseSeconds, Instant expiresAt) {}
+    record Renewal(UUID id, int attempt, Instant expiresAt) {}
+    record Proof(@Positive int attempt, @NotNull UUID grantId) {}
     record Report(@NotBlank @Size(max=65536) String body,
                   @NotEmpty @Size(max=32) List<@NotBlank @Size(max=1024) String> sources) {}
     record Completion(@Positive int attempt, @NotNull UUID grantId, @Valid Report result,
@@ -57,6 +64,18 @@ class Runs {
         return store.read(id);
     }
 
+    @GetMapping("/runs/{id}/heartbeat")
+    ResponseEntity<HeartbeatView> heartbeat(@RequestHeader("Authorization") String auth, @PathVariable UUID id) {
+        access.requireClient(auth);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(store.heartbeat(id));
+    }
+
+    @GetMapping("/runs/{id}/lease")
+    ResponseEntity<LeaseView> lease(@RequestHeader("Authorization") String auth, @PathVariable UUID id) {
+        access.requireClient(auth);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(store.lease(id));
+    }
+
     record Pull() {}
 
     @PostMapping("/worker/claim")
@@ -73,6 +92,19 @@ class Runs {
         Access.Worker worker = access.worker(auth);
         if (request.expectedAttempt() > 0) access.requireHandoff(key);
         return store.claim(id, worker, request.expectedAttempt());
+    }
+
+    @PostMapping("/worker/runs/{id}/heartbeat")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void recordHeartbeat(@RequestHeader("Authorization") String auth, @PathVariable UUID id,
+                         @Valid @RequestBody Proof beat) {
+        store.recordHeartbeat(id, access.worker(auth).id(), beat);
+    }
+
+    @PostMapping("/worker/runs/{id}/renew")
+    Renewal renew(@RequestHeader("Authorization") String auth, @PathVariable UUID id,
+                  @Valid @RequestBody Proof proof) {
+        return store.renew(id, access.worker(auth).id(), proof);
     }
 
     @PostMapping("/worker/runs/{id}/complete")

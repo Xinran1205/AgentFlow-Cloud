@@ -224,7 +224,8 @@ export async function verifyUpgrade(db, { start, stop, get, submit, pull }) {
   await old.query(`INSERT INTO af_run (id,agent,version,input)
     VALUES ($2,'fixed','1','旧二'),($1,'fixed','1','旧一')`, historical);
   const snapshot = async () => (await old.query(`
-      SELECT to_jsonb(r) - 'submission_key' - 'caller_id' - 'accepted_at' AS run, to_jsonb(a) AS attempt
+      SELECT to_jsonb(r) - 'submission_key' - 'caller_id' - 'accepted_at' AS run,
+             to_jsonb(a) - 'last_heartbeat_at' - 'lease_seconds' - 'expires_at' AS attempt
       FROM af_run r JOIN af_attempt a ON r.id=a.run_id`)).rows;
   const original = await snapshot();
   assert.equal(original.length, 1);
@@ -232,6 +233,8 @@ export async function verifyUpgrade(db, { start, stop, get, submit, pull }) {
     const service = await start({ ...db, database: db.database + "?currentSchema=legacy" });
     try {
       assert.deepEqual(await snapshot(), original);
+      assert.deepEqual((await old.query("SELECT last_heartbeat_at, lease_seconds, expires_at FROM af_attempt")).rows,
+        [{ last_heartbeat_at: null, lease_seconds: null, expires_at: null }]);
       assert.deepEqual((await old.query("SELECT caller_id, submission_key, accepted_at FROM af_run")).rows,
         Array(3).fill({ caller_id: "local", submission_key: null, accepted_at: null }));
       assert.ok((await old.query("SELECT to_regclass('af_run_waiting_idx') AS idx")).rows[0].idx);
