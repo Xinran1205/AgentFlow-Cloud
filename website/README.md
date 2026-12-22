@@ -1,6 +1,10 @@
 # Keplith 官网
 
-在仓库根目录使用 Node.js 24.15+ 和 npm。无需运行 Java、数据库、模型或 Worker。
+[英文首页](https://keplith.vercel.app/) · [简体中文](https://keplith.vercel.app/zh/) · [推理路由演示](https://keplith.vercel.app/#inference) · [中文入门指南](https://keplith.vercel.app/zh/docs/)
+
+## 本机运行
+
+在仓库根目录使用 Node.js 24（至少 24.15.0）和 npm。无需运行 Java、数据库、模型或 Worker。
 
 ```shell
 npm ci --prefix website
@@ -16,9 +20,17 @@ npm test --prefix website
 npm run preview --prefix website
 ```
 
-静态文件输出到 `website/dist/`，使用支持目录索引的静态服务器从站点根路径提供。域名确定前不写死生产地址。切勿把仓库根目录作为站点发布。
+静态文件输出到 `website/dist/`，使用支持目录索引的静态服务器从站点根路径提供。切勿把仓库根目录作为站点发布。
 
 测试使用本机安装的 Chrome，在回环地址的 4336 端口启动独立的生产预览。可设置环境变量 `BROWSER_CHANNEL=msedge` 改用已安装的 Edge。无障碍扫描只覆盖部分可自动判定的规则。示例命令的实际验证步骤见[本机指南](../docs/run-tracking.md)。
+
+## 公网发布
+
+Vercel 项目 `keplith` 的根目录为 `website`，使用 Node.js 24.x 和 [Vercel 配置](vercel.json) 安装锁定依赖、检查类型、构建 Astro 并发布 `dist/`。网站使用平台提供的 HTTPS 地址。构建无需执行服务的凭据。
+
+发布后在未登录的浏览器中打开首页，切换语言并刷新，进入对应指南。直接访问 [推理路由](https://keplith.vercel.app/zh/#inference)，切换负载后应能看到选择从 GPU 01 变为 GPU 02。核对线上部署来源与目标版本，避免把仓库检查通过当作网站已更新。
+
+## 演示和资源
 
 方块位置和颜色由[投影与波形](src/illustration/field.ts)生成，供动态画布和静态 SVG 共用。图例按同一份模拟数据计数。
 
