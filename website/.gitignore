@@ -2,4 +2,3 @@ dist/
 .astro/
 test-results/
 playwright-report/
-.vercel/
